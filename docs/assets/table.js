@@ -1,68 +1,64 @@
 import {
   boot, loadLoans, readFilters, writeFilters, applyFilters, rowsForStatus, esc, int, pct, money, monthYear,
-  propertyUrl, tagClass, programColor, PROGRAM_COLORS, STATE_NAMES, ASSET_TYPES,
+  propertyUrl, STATE_NAMES, ASSET_TYPES,
 } from "./core.js";
-import { mountFilters } from "./filters.js";
+import { mountSidebar } from "./filters.js";
 import { exportRows } from "./export.js";
 import { parse, wireAsk } from "./ask.js";
+import { screens, watch, refi, columns, refiSavings, refiScore, copyLink, mailLink, toast } from "./store.js";
 
-const PAGE = 50;
+const STEP = 150;
 const f = readFilters();
-let data = null, rows = [], page = 0, filterBar = null, miniMap = null, dots = null;
+let data = null, rows = [], shown = STEP, side = null, rate = refi.get();
 
-const ARROW = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>`;
+/* ---------- columns ---------- */
+const COLS = [
+  { id: "star", label: "", fixed: true, cell: (r) => `<button type="button" class="star ${watch.has(r.fha) ? "on" : ""}" data-star="${r.fha}" aria-label="${watch.has(r.fha) ? "Remove from" : "Add to"} watchlist" title="Watchlist">${watch.has(r.fha) ? "★" : "☆"}</button>` },
+  { id: "name", label: "Property", fixed: true, sort: "name", cell: (r) => `<a class="pname" href="${propertyUrl(r)}">${esc(r.name || "(no name)")}</a> <span class="psub">${esc([r.city, r.st].filter(Boolean).join(", "))}</span>${r.prior_n ? ` <span class="faint small" title="Earlier FHA loans on this property">· ${r.prior_n} earlier</span>` : ""}` },
+  { id: "status", label: "Status", sort: "status", when: () => f.status === "All", cell: (r) => (r.status === "Active" ? "Active" : `<span class="muted">Paid off</span>`) },
+  { id: "county", label: "County", sort: "county", cell: (r) => esc(r.county || "—") },
+  { id: "units", label: "Units", r: 1, sort: "units", cell: (r) => int(r.units) },
+  { id: "biz", label: "Type", sort: "biz", cell: (r) => esc(ASSET_TYPES[r.biz] || r.biz || "—") },
+  { id: "program", label: "Program", sort: "program", nowrap: 1, cell: (r) => esc(r.program) },
+  { id: "rate", label: "Rate", r: 1, sort: "rate", cell: (r) => pct(r.rate) },
+  { id: "upb", label: "Balance", r: 1, sort: "upb", act: 1, cell: (r) => money(r.upb) },
+  { id: "orig", label: "Original", r: 1, sort: "orig", cell: (r) => money(r.orig) },
+  { id: "endorsed", label: "Endorsed", sort: "endorsed", nowrap: 1, cell: (r) => monthYear(r.endorsed) },
+  { id: "maturity", label: "Matures", sort: "maturity", nowrap: 1, cell: (r) => monthYear(r.maturity) },
+  { id: "hap_exp", label: "HAP ends", sort: "hap_exp", act: 1, nowrap: 1, cell: (r) => (r.hap_exp ? monthYear(r.hap_exp) : `<span class="faint">—</span>`) },
+  { id: "savings", label: "Refi savings / yr", r: 1, sort: "savings", act: 1, cell: (r) => { const s = r.savings; return s == null || s <= 0 ? `<span class="faint" title="${s != null && s <= 0 ? "Already at or below today's rate" : ""}">—</span>` : `<span class="good">${money(s)}</span>`; } },
+  { id: "score", label: "Refi score", r: 1, sort: "score", act: 1, cell: (r) => (r.score == null ? `<span class="faint">—</span>` : r.score) },
+  { id: "term_date", label: "Paid off", sort: "term_date", term: 1, nowrap: 1, cell: (r) => monthYear(r.term_date) },
+  { id: "term_type", label: "How", sort: "term_type", term: 1, cell: (r) => esc(r.term_type || "—") },
+  { id: "dist", label: "Miles", r: 1, sort: "dist", when: () => !!f.near, cell: (r) => (r.dist == null ? "—" : r.dist.toFixed(1)) },
+  { id: "servicer", label: "Servicer", sort: "servicer", nowrap: 1, cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
+  { id: "reac", label: "REAC", sort: "reac", act: 1, cell: (r) => esc(r.reac || "—") },
+  { id: "mgmt", label: "Management", sort: "mgmt", act: 1, cell: (r) => `<span class="muted">${esc(r.mgmt || "—")}</span>` },
+  { id: "links", label: "Open in", act: 1, cell: (r) => (r.pbs8 ? `<a class="ext" href="${esc(r.pbs8)}" target="_blank" rel="noopener">PBS8 ↗</a>` : "") },
+];
+const DEFAULT_COLS = ["units", "program", "rate", "upb", "maturity", "hap_exp", "savings", "term_date", "term_type", "servicer", "links"];
+let visible = new Set(columns.get(DEFAULT_COLS));
 
-const ACTIVE_COLS = [
-  { k: "name", label: "PROPERTY", cell: nameCell },
-  { k: "units", label: "UNITS", r: 1, cell: (r) => int(r.units) },
-  { k: "program", label: "PROGRAM", cell: (r) => `<span class="tag ${tagClass(r.program)}">${esc(r.program)}</span>` },
-  { k: "rate", label: "RATE", r: 1, cell: (r) => `<b>${pct(r.rate)}</b>` },
-  { k: "upb", label: "UPB", r: 1, cell: (r) => `<b style="color:var(--navy)">${money(r.upb)}</b>` },
-  { k: "maturity", label: "MATURITY", cell: (r) => monthYear(r.maturity) },
-  { k: "hap_exp", label: "SECTION 8", cell: s8Cell },
-  { k: "dist", label: "MILES", r: 1, cell: (r) => (r.dist == null ? "—" : r.dist.toFixed(1)), when: () => !!f.near },
-  { k: "servicer", label: "SERVICER", cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
-];
-const TERM_COLS = [
-  { k: "name", label: "PROPERTY", cell: nameCell },
-  { k: "units", label: "UNITS", r: 1, cell: (r) => int(r.units) },
-  { k: "program", label: "PROGRAM", cell: (r) => `<span class="tag ${tagClass(r.program)}">${esc(r.program)}</span>` },
-  { k: "rate", label: "RATE", r: 1, cell: (r) => pct(r.rate) },
-  { k: "orig", label: "ORIGINAL", r: 1, cell: (r) => `<b style="color:var(--navy)">${money(r.orig)}</b>` },
-  { k: "endorsed", label: "ENDORSED", cell: (r) => monthYear(r.endorsed) },
-  { k: "term_date", label: "TERMINATED", cell: (r) => monthYear(r.term_date) },
-  { k: "term_type", label: "TYPE", cell: (r) => esc(r.term_type || "—") },
-  { k: "servicer", label: "SERVICER", cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
-];
-const ALL_COLS = [
-  { k: "name", label: "PROPERTY", cell: nameCell },
-  { k: "status", label: "STATUS", cell: (r) => r.status === "Active" ? `<span class="tag tag-seafoam">Active</span>` : `<span class="tag tag-grey">Terminated</span>` },
-  { k: "units", label: "UNITS", r: 1, cell: (r) => int(r.units) },
-  { k: "program", label: "PROGRAM", cell: (r) => `<span class="tag ${tagClass(r.program)}">${esc(r.program)}</span>` },
-  { k: "rate", label: "RATE", r: 1, cell: (r) => pct(r.rate) },
-  { k: "orig", label: "ORIGINAL", r: 1, cell: (r) => money(r.orig) },
-  { k: "endorsed", label: "ENDORSED", cell: (r) => monthYear(r.endorsed) },
-  { k: "maturity", label: "MATURITY", cell: (r) => monthYear(r.maturity) },
-  { k: "servicer", label: "SERVICER", cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
-];
-
-function nameCell(r) {
-  const where = [r.city, r.st].filter(Boolean).join(", ");
-  return `<a class="pname" href="${propertyUrl(r)}">${esc(r.name || "(no name)")}</a><div class="psub">${esc(where)}${r.prior_n ? ` · <span title="Earlier FHA loans on this property">${r.prior_n} earlier loan${r.prior_n > 1 ? "s" : ""}</span>` : ""}</div>`;
-}
-function s8Cell(r) {
-  if (!r.pbs8) return `<span class="muted">—</span>`;
-  return `<a class="s8" href="${esc(r.pbs8)}" target="_blank" rel="noopener" title="Open this property in PBS8">${r.hap_exp ? "Exp " + monthYear(r.hap_exp) : "PBS8"} ${ARROW}</a>`;
+function cols() {
+  return COLS.filter((c) => {
+    if (c.when && !c.when()) return false;
+    if (!c.fixed && !c.when && !visible.has(c.id)) return false;
+    if (c.act && f.status === "Terminated") return false;
+    if (c.term && f.status === "Active") return false;
+    return true;
+  });
 }
 
-const cols = () => (f.status === "Terminated" ? TERM_COLS : f.status === "All" ? ALL_COLS : ACTIVE_COLS).filter((c) => !c.when || c.when());
+/* ---------- data shaping ---------- */
+function decorate(list) {
+  for (const r of list) { r.savings = refiSavings(r, rate); r.score = refiScore(r, rate); }
+}
 
 function sortRows() {
   const k = f.sort, dir = f.dir === "asc" ? 1 : -1;
-  const valid = cols().some((c) => c.k === k);
-  const key = valid ? k : f.status === "Terminated" ? "term_date" : "upb";
   rows.sort((a, b) => {
-    const x = a[key], y = b[key];
+    let x = a[k], y = b[k];
+    if (k === "reac") { x = parseInt(x, 10); y = parseInt(y, 10); if (isNaN(x)) x = null; if (isNaN(y)) y = null; }
     if (x == null && y == null) return 0;
     if (x == null) return 1;
     if (y == null) return -1;
@@ -72,163 +68,260 @@ function sortRows() {
 
 function update() {
   rows = applyFilters(rowsForStatus(data, f.status), f);
+  decorate(rows);
   sortRows();
-  page = 0;
-  paintTitle(); paintStats(); paintTable(); paintSide();
-}
-
-function paintTitle() {
-  const t = document.getElementById("title");
-  if (f.states.length === 1) t.textContent = STATE_NAMES[f.states[0]] || f.states[0];
-  else if (f.states.length > 1) t.textContent = f.states.join(" · ");
-  else t.textContent = "United States";
-  document.title = `${t.textContent} · FHA Loan Atlas`;
-}
-
-function paintStats() {
-  const act = rows.filter((r) => r.status === "Active");
-  const units = rows.reduce((s, r) => s + (r.units || 0), 0);
-  const stat = (label, v, warm) => `<div class="stat"><span class="eyebrow">${label}</span><span class="v ${warm ? "warm" : ""}">${v}</span></div>`;
-  let html = stat("LOANS", int(rows.length));
-  if (f.status === "Terminated") {
-    const yearAgo = new Date(); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-    const iso = yearAgo.toISOString().slice(0, 10);
-    html += stat("ORIGINAL AMOUNT", money(rows.reduce((s, r) => s + (r.orig || 0), 0)));
-    html += stat("UNITS / BEDS", int(units));
-    html += stat("TERMINATED, LAST 12 MO", int(rows.filter((r) => (r.term_date || "") >= iso).length), true);
-  } else {
-    const upb = act.reduce((s, r) => s + (r.upb || 0), 0);
-    const wtd = upb ? act.reduce((s, r) => s + (r.rate || 0) * (r.upb || 0), 0) / upb : null;
-    html += stat("UNPAID BALANCE", money(upb));
-    html += stat("WTD AVG RATE", pct(wtd));
-    html += stat("MATURING ≤ 24 MO", int(act.filter((r) => r.months_left != null && r.months_left <= 24).length), true);
-  }
-  document.getElementById("stats").innerHTML = html;
-  filterBar?.setCounts(statusCounts());
+  shown = STEP;
+  paintTitle(); paintTable(); paintBanner();
+  side?.setCounts(statusCounts());
 }
 
 function statusCounts() {
-  const base = { ...f, status: "Active" };
-  const a = applyFilters(data.active, base).length;
+  const a = applyFilters(data.active, { ...f, status: "Active" }).length;
   const t = data.terminated ? applyFilters(data.terminated, { ...f, status: "Terminated" }).length : null;
   return { Active: a, Terminated: t, All: t == null ? null : a + t };
 }
 
+/* ---------- title and summary ---------- */
+function derivedTitle() {
+  const where = f.states.length === 1 ? STATE_NAMES[f.states[0]] || f.states[0] : f.states.length ? f.states.join(", ") : "";
+  const what = f.status === "Terminated" ? "Paid-off loans" : f.status === "All" ? "All loans" : "Active loans";
+  if (f.near) return `${what} near ${f.near.split(",").slice(3).join(",")}`;
+  return where ? `${what} in ${where}` : f.status === "Active" ? "All active loans" : what;
+}
+const currentName = () => f.screen || screens.find(location.hash.replace(/^#/, ""))?.name || derivedTitle();
+
+function paintTitle() {
+  const name = currentName();
+  document.getElementById("title").textContent = name;
+  document.title = `${name} · FHA Loan Atlas`;
+  const act = rows.filter((r) => r.status === "Active");
+  const upb = act.reduce((s, r) => s + (r.upb || 0), 0);
+  const wtd = upb ? act.reduce((s, r) => s + (r.rate || 0) * (r.upb || 0), 0) / upb : null;
+  const units = rows.reduce((s, r) => s + (r.units || 0), 0);
+  const parts = [`${int(rows.length)} loans`];
+  if (act.length) parts.push(`${money(upb)} balance`, `${pct(wtd)} weighted rate`);
+  else parts.push(`${money(rows.reduce((s, r) => s + (r.orig || 0), 0))} original amount`);
+  parts.push(`${int(units)} units`);
+  const s8 = act.filter((r) => r.pbs8).length;
+  if (s8) parts.push(`${int(s8)} with Section 8`);
+  document.getElementById("summary").textContent = parts.join(" · ");
+}
+
+/* ---------- table ---------- */
 function paintTable() {
   const c = cols();
-  const start = page * PAGE, slice = rows.slice(start, start + PAGE);
+  const slice = rows.slice(0, shown);
   document.getElementById("table").innerHTML = `
-    <thead><tr>${c.map((col) => `<th class="sortable ${col.r ? "r" : ""} ${f.sort === col.k ? "sorted" : ""}" data-sort="${col.k}" aria-sort="${f.sort === col.k ? (f.dir === "asc" ? "ascending" : "descending") : "none"}">${col.label}${f.sort === col.k ? (f.dir === "asc" ? " ▴" : " ▾") : ""}</th>`).join("")}</tr></thead>
-    <tbody>${slice.length ? slice.map((r) => `<tr>${c.map((col) => `<td class="${col.r ? "r num" : ""}">${col.cell(r)}</td>`).join("")}</tr>`).join("")
-      : `<tr><td colspan="${c.length}" class="empty">No loans match these filters.</td></tr>`}</tbody>`;
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  document.getElementById("showing").textContent = rows.length
-    ? `Showing ${int(start + 1)}–${int(Math.min(start + PAGE, rows.length))} of ${int(rows.length)}` : "";
-  document.getElementById("pager").innerHTML = rows.length > PAGE
-    ? `<button type="button" data-page="prev" ${page === 0 ? "disabled" : ""} aria-label="Previous page">‹</button><span class="num">${page + 1} / ${pages}</span><button type="button" data-page="next" ${page >= pages - 1 ? "disabled" : ""} aria-label="Next page">›</button>` : "";
+    <thead><tr>${c.map((col) => `<th class="${col.sort ? "sortable" : ""} ${col.r ? "r" : ""} ${f.sort === col.sort ? "sorted" : ""}" ${col.sort ? `data-sort="${col.sort}"` : ""} ${f.sort === col.sort ? `aria-sort="${f.dir === "asc" ? "ascending" : "descending"}"` : ""}>${col.label}${f.sort === col.sort ? (f.dir === "asc" ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead>
+    <tbody>${slice.length ? slice.map((r) => `<tr>${c.map((col) => `<td class="${col.r ? "r num" : ""} ${col.nowrap ? "nowrap" : ""}">${col.cell(r)}</td>`).join("")}</tr>`).join("")
+      : `<tr><td colspan="${c.length}" class="empty">No loans match. Try removing a filter on the left.</td></tr>`}</tbody>`;
+  document.getElementById("showing").textContent = rows.length ? `Showing ${int(Math.min(shown, rows.length))} of ${int(rows.length)}` : "";
+  const more = document.getElementById("more");
+  more.hidden = rows.length <= shown;
+  more.textContent = `Show ${int(Math.min(STEP, rows.length - shown))} more`;
+  document.getElementById("foot-note").textContent = (visible.has("savings") || visible.has("score")) && f.status !== "Terminated"
+    ? `Refi savings compare HUD's current principal and interest with today's balance re-amortized at ${rate.toFixed(2)}% over the same remaining term, before MIP and closing costs. Refi score (0–100) weighs the rate gap most, then loan size, then time left. HUD's balance is its scheduled figure and can differ from the actual.`
+    : "";
 }
 
-function paintSide() {
-  // Map of whatever active loans are in view (terminated loans have no coordinates).
-  const pts = rows.filter((r) => r.lat && r.lon);
-  if (miniMap) {
-    dots.clearLayers();
-    const r = window.L.canvas({ padding: 0.5 });
-    for (const p of pts) {
-      window.L.circleMarker([p.lat, p.lon], { renderer: r, radius: Math.max(2, Math.min(9, Math.sqrt((p.upb || 0) / 1e6) * 1.3)), color: programColor(p.program), weight: 0, fillOpacity: 0.65 })
-        .bindTooltip(`${esc(p.name)} · ${money(p.upb)}`).on("click", () => { location.href = propertyUrl(p); }).addTo(dots);
-    }
-    if (pts.length) {
-      const b = window.L.latLngBounds(pts.map((p) => [p.lat, p.lon]));
-      if (f.states.length) miniMap.fitBounds(b.pad(0.05), { maxZoom: 11 }); else miniMap.setView([38.5, -96.5], 3);
-    }
+/* ---------- shared links ---------- */
+function paintBanner() {
+  const b = document.getElementById("banner");
+  const hash = location.hash.replace(/^#/, "");
+  const mine = watch.fhas();
+  if (f.watch.length && f.screen !== "My watchlist") {
+    const missing = f.watch.filter((x) => !mine.includes(x)).length;
+    b.innerHTML = missing ? `<div class="banner">Someone shared a watchlist of ${int(f.watch.length)} loans with you. <button type="button" class="btn" data-banner="add-watch">Add ${int(missing)} to my watchlist</button></div>` : "";
+    return;
   }
-  const legend = Object.entries(PROGRAM_COLORS).slice(0, 5).map(([k, c]) => `<span><i class="dot" style="background:${c}"></i>${k}</span>`).join("");
-  document.getElementById("legend").innerHTML = pts.length || f.status === "Active" ? legend
-    : `<span>Terminated loans have no map location in HUD's data.</span>`;
-
-  // Top servicers in view.
-  const by = new Map();
-  const key = f.status === "Terminated" ? "orig" : "upb";
-  for (const r of rows) if (r.servicer) by.set(r.servicer, (by.get(r.servicer) || 0) + ((f.status === "All" ? r.upb ?? r.orig : r[key]) || 0));
-  const top = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const max = top.length ? top[0][1] : 1;
-  const where = f.states.length === 1 ? ` · ${f.states[0]}` : "";
-  document.getElementById("top-servicers").innerHTML = `<span class="eyebrow muted">TOP SERVICERS${esc(where)} · BY ${f.status === "Terminated" ? "ORIGINAL AMOUNT" : "UPB"}</span>` +
-    (top.length ? top.map(([n, v]) => `<div class="bar-row"><div class="top"><a href="#" data-servicer="${esc(n)}">${esc(n)}</a><span class="num">${money(v)}</span></div><div class="bar"><div style="width:${(v / max * 100).toFixed(1)}%"></div></div></div>`).join("")
-      : `<span class="muted">None in view.</span>`);
+  if (f.screen && f.screen !== "My watchlist" && !screens.list().some((s) => s.name === f.screen && s.hash === hash)) {
+    b.innerHTML = `<div class="banner">Shared screen: <b>${esc(f.screen)}</b>. <button type="button" class="btn" data-banner="save-shared">Save to my screens</button></div>`;
+    return;
+  }
+  b.innerHTML = "";
 }
 
-function initMiniMap() {
-  if (!window.L) return;
-  miniMap = window.L.map("mini-map", { zoomControl: false, attributionControl: true, preferCanvas: true, scrollWheelZoom: false }).setView([38.5, -96.5], 3);
-  window.L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16, attribution: "Esri" }).addTo(miniMap);
-  dots = window.L.layerGroup().addTo(miniMap);
+function shareUrl(extra = {}) {
+  const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+  for (const [k, v] of Object.entries(extra)) v === "" ? p.delete(k) : p.set(k, v);
+  return `${location.origin}${location.pathname}#${p.toString()}`;
 }
 
-async function main() {
-  if (!boot(f.status === "Terminated" && f.sort === "term_date" ? "payoffs" : "loans")) return;
-  document.getElementById("q").value = f.q;
-  document.getElementById("table").innerHTML = `<tbody><tr><td class="loading">Loading HUD loans…</td></tr></tbody>`;
-  initMiniMap();
-  data = await loadLoans({ terminated: f.status !== "Active" });
-  filterBar = mountFilters(document.getElementById("filters"), {
-    filters: f, data,
-    onChange: async () => {
-      if (f.status !== "Active" && !data.terminated) {
-        document.getElementById("table").innerHTML = `<tbody><tr><td class="loading">Loading terminated loans…</td></tr></tbody>`;
-        Object.assign(data, await loadLoans({ terminated: true }));
-        filterBar.render();
-      }
-      update();
-    },
-  });
-  wireAsk({
-    input: document.getElementById("q"), status: document.getElementById("ask-status"), getData: () => data, filters: f,
-    onApply: async () => {
-      if (f.status !== "Active" && !data.terminated) Object.assign(data, await loadLoans({ terminated: true }));
-      writeFilters(f); filterBar.render(); update();
-    },
-  });
-  // Pull terminated loans in the background so the switch is instant.
-  if (!data.terminated) loadLoans({ terminated: true }).then((d) => { Object.assign(data, d); filterBar.setCounts(statusCounts()); }).catch(() => {});
-  writeFilters(f);
-  update();
+/* ---------- menus ---------- */
+const menu = () => document.getElementById("menu");
+function openMenu(kind, force = false) {
+  const m = menu();
+  if (!force && !m.hidden && m.dataset.kind === kind) { m.hidden = true; return; }
+  m.dataset.kind = kind;
+  if (kind === "save") {
+    const suggestion = f.screen && f.screen !== "My watchlist" ? f.screen : derivedTitle();
+    m.innerHTML = `<h3>Save this screen</h3><span class="small muted">Keeps these filters and the sort under a name in your sidebar.</span>
+      <input class="inp" id="save-name" value="${esc(suggestion)}" aria-label="Screen name"><div class="row"><button type="button" class="btn btn-dark" data-menu="save">Save</button><button type="button" class="btn" data-menu="close">Cancel</button></div>`;
+    m.hidden = false;
+    const i = document.getElementById("save-name"); i.focus(); i.select();
+  } else if (kind === "share") {
+    const name = currentName();
+    const wl = watch.fhas();
+    m.innerHTML = `<h3>Share</h3>
+      <button type="button" class="btn" data-menu="copy">Copy link to this screen</button>
+      <a class="btn" href="${esc(mailLink(shareUrl({ screen: name }), `FHA Loan Atlas: ${name}`))}">Email a link</a>
+      ${wl.length ? `<button type="button" class="btn" data-menu="copy-watch">Copy link to my watchlist (${int(wl.length)})</button>` : ""}
+      <span class="small muted">Anyone at Greysteel with the link sees the same loans and can save the screen to their own sidebar.</span>`;
+    m.hidden = false;
+  } else if (kind === "columns") {
+    const optional = COLS.filter((c) => !c.fixed && !c.when);
+    m.innerHTML = `<h3>Columns</h3>${optional.map((c) => `<label class="check"><input type="checkbox" data-col="${c.id}" ${visible.has(c.id) ? "checked" : ""}><span>${c.label}</span>${c.act ? `<span class="n">active only</span>` : c.term ? `<span class="n">paid off only</span>` : ""}</label>`).join("")}
+      <div class="row"><button type="button" class="btn" data-menu="cols-default">Reset</button><button type="button" class="btn btn-dark" data-menu="close">Done</button></div>`;
+    m.hidden = false;
+  }
 }
 
+document.getElementById("actions").addEventListener("click", async (e) => {
+  const t = e.target;
+  if (t.closest("#btn-save")) return openMenu("save");
+  if (t.closest("#btn-share")) return openMenu("share");
+  if (t.closest("#btn-columns")) return openMenu("columns");
+  if (t.closest("#btn-export")) {
+    const name = `FHA Loans - ${currentName().replace(/[^\w ,.-]/g, "")} - ${new Date().toISOString().slice(0, 10)}.xlsx`;
+    return exportRows(rows, name, f.status, rate);
+  }
+  const a = t.closest("[data-menu]")?.dataset.menu;
+  if (!a) return;
+  if (a === "close") { menu().hidden = true; return; }
+  if (a === "save") {
+    const name = document.getElementById("save-name").value.trim();
+    if (!name) return;
+    f.screen = name;
+    writeFilters(f);
+    screens.save(name, location.hash.replace(/^#/, ""));
+    menu().hidden = true;
+    side.render(); paintTitle(); paintBanner();
+    toast(`Saved "${name}" to your screens.`);
+  }
+  if (a === "copy") { await copyLink(shareUrl({ screen: currentName() }), "Link to this screen"); menu().hidden = true; }
+  if (a === "copy-watch") {
+    const url = `${location.origin}${location.pathname}#status=All&watch=${watch.fhas().join("|")}&screen=${encodeURIComponent("Shared watchlist")}`;
+    await copyLink(url, "Watchlist link");
+    menu().hidden = true;
+  }
+  if (a === "cols-default") { visible = new Set(DEFAULT_COLS); columns.set([...visible]); openMenu("columns", true); paintTable(); }
+});
+document.getElementById("actions").addEventListener("change", (e) => {
+  const id = e.target.dataset.col;
+  if (!id) return;
+  e.target.checked ? visible.add(id) : visible.delete(id);
+  columns.set([...visible]);
+  paintTable();
+});
+document.getElementById("actions").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "save-name") { e.preventDefault(); document.querySelector('[data-menu="save"]').click(); }
+});
+document.addEventListener("click", (e) => { const m = menu(); if (!m.hidden && e.target.isConnected && !e.target.closest("#actions")) m.hidden = true; });
+
+document.getElementById("banner").addEventListener("click", (e) => {
+  const a = e.target.closest("[data-banner]")?.dataset.banner;
+  if (a === "add-watch") {
+    watch.addMany(data.active.concat(data.terminated || []).filter((r) => f.watch.includes(r.fha)));
+    toast("Added to your watchlist."); side.render(); paintBanner(); paintTable();
+  }
+  if (a === "save-shared") {
+    screens.save(f.screen, location.hash.replace(/^#/, ""));
+    toast(`Saved "${f.screen}" to your screens.`); side.render(); paintBanner();
+  }
+});
+
+/* ---------- table events ---------- */
 document.getElementById("table").addEventListener("click", (e) => {
+  const star = e.target.closest("[data-star]");
+  if (star) {
+    const r = rows.find((x) => x.fha === star.dataset.star);
+    const on = watch.toggle(r);
+    star.classList.toggle("on", on); star.textContent = on ? "★" : "☆";
+    star.setAttribute("aria-label", `${on ? "Remove from" : "Add to"} watchlist`);
+    toast(on ? `Watching ${r.name}.` : `Stopped watching ${r.name}.`);
+    side.render();
+    return;
+  }
   const th = e.target.closest("[data-sort]");
   if (!th) return;
   const k = th.dataset.sort;
   if (f.sort === k) f.dir = f.dir === "asc" ? "desc" : "asc";
-  else { f.sort = k; f.dir = ["name", "servicer", "program", "term_type", "status", "maturity", "hap_exp"].includes(k) ? "asc" : "desc"; }
-  writeFilters(f); sortRows(); page = 0; paintTable();
+  else { f.sort = k; f.dir = ["name", "servicer", "program", "term_type", "status", "maturity", "hap_exp", "county", "biz", "mgmt", "dist", "reac"].includes(k) ? "asc" : "desc"; }
+  writeFilters(f); sortRows(); shown = STEP; paintTable();
 });
-document.getElementById("pager").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-page]");
-  if (!b) return;
-  page += b.dataset.page === "next" ? 1 : -1;
-  paintTable();
-  document.querySelector(".table-box").scrollIntoView({ behavior: "smooth", block: "start" });
-});
+document.getElementById("more").addEventListener("click", () => { shown += STEP; paintTable(); });
+
+/* ---------- search, refi rate, keyboard ---------- */
 let qTimer = null;
 document.getElementById("q").addEventListener("input", (e) => {
   clearTimeout(qTimer);
   qTimer = setTimeout(() => {
-    if (data && parse(e.target.value, data).understood) return; // a question: wait for Enter
+    if (data && e.target.value.trim() && parse(e.target.value, data).understood) return; // a question: wait for Enter
     f.q = e.target.value; writeFilters(f); if (data) update();
-  }, 180);
+  }, 160);
 });
-document.getElementById("top-servicers").addEventListener("click", (e) => {
-  const a = e.target.closest("[data-servicer]");
-  if (!a) return;
-  e.preventDefault();
-  f.servicers = [a.dataset.servicer]; writeFilters(f); filterBar.render(); update();
+const refiInput = document.getElementById("refi-rate");
+refiInput.value = rate.toFixed(2);
+refiInput.addEventListener("change", () => {
+  const v = parseFloat(refiInput.value);
+  if (!(v > 0 && v < 20)) { refiInput.value = rate.toFixed(2); return; }
+  rate = v; refi.set(v); refiInput.value = v.toFixed(2);
+  decorate(rows); if (["savings", "score"].includes(f.sort)) sortRows(); paintTable();
 });
-document.getElementById("export").addEventListener("click", () => {
-  const name = `FHA Loans - ${f.states.join(" ") || "US"} - ${f.status} - ${new Date().toISOString().slice(0, 10)}.xlsx`;
-  exportRows(rows, name, f.status);
+refiInput.addEventListener("keydown", (e) => { if (e.key === "Enter") refiInput.blur(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); document.getElementById("q").focus(); }
+  if (e.key === "Escape") menu().hidden = true;
 });
+
+/* ---------- boot ---------- */
+async function loadHash(hash) {
+  history.replaceState(null, "", `${location.pathname}#${hash}`);
+  const next = readFilters();
+  for (const k of Object.keys(f)) delete f[k];
+  Object.assign(f, next);
+  if (f.status !== "Active" && !data.terminated) Object.assign(data, await loadLoans({ terminated: true }));
+  document.getElementById("q").value = f.q || "";
+  document.getElementById("ask-status").hidden = true;
+  writeFilters(f);
+  side.render(); update();
+}
+
+// A shared link opened in a tab already on this page only changes the hash: pick it up.
+addEventListener("hashchange", () => {
+  const h = location.hash.replace(/^#/, "");
+  if (!data || /atlas_token=/.test(h) || h === window.__fhaHash) return;
+  loadHash(h);
+});
+
+async function main() {
+  if (!boot(f.status === "Terminated" && f.sort === "term_date" && !f.screen ? "payoffs" : "loans")) return;
+  document.getElementById("q").value = f.q || "";
+  data = await loadLoans({ terminated: f.status !== "Active" });
+  side = mountSidebar(document.getElementById("sidebar"), {
+    filters: f, data, showScreens: true,
+    onChange: async () => {
+      if (f.status !== "Active" && !data.terminated) {
+        document.getElementById("table").innerHTML = `<tbody><tr><td class="loading">Loading paid-off loans…</td></tr></tbody>`;
+        Object.assign(data, await loadLoans({ terminated: true }));
+        side.render();
+      }
+      update();
+    },
+    onHash: loadHash,
+  });
+  wireAsk({
+    input: document.getElementById("q"), status: document.getElementById("ask-status"), hint: document.getElementById("ask-hint"),
+    getData: () => data, filters: f,
+    onApply: async () => {
+      if (f.status !== "Active" && !data.terminated) Object.assign(data, await loadLoans({ terminated: true }));
+      writeFilters(f); side.render(); update();
+    },
+  });
+  if (!data.terminated) loadLoans({ terminated: true }).then((d) => { Object.assign(data, d); side.setCounts(statusCounts()); }).catch(() => {});
+  writeFilters(f);
+  update();
+}
 
 main().catch((err) => {
   if (String(err.message).includes("Sign-in")) return;

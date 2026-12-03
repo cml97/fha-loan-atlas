@@ -1,188 +1,254 @@
-/* The filter bar: status switch, search, and chip popovers. Shared by every list page. */
-import { esc, int, ASSET_TYPES, STATE_NAMES, writeFilters, DEFAULT_FILTERS } from "./core.js";
+/* The left sidebar: saved screens, watchlist and filters. Shared by loans, map and lenders. */
+import { esc, int, ASSET_TYPES, STATE_NAMES, DEFAULT_FILTERS, writeFilters, applyFilters, rowsForStatus } from "./core.js";
+import { screens, watch } from "./store.js";
 
-const count = (rows, key) => {
+const MAIN_PROGRAMS = ["223(f)", "221(d)(4)", "223(a)(7)", "232 Healthcare", "542(c) Risk Share"];
+
+function counts(rows, key) {
   const m = new Map();
   for (const r of rows) { const v = r[key]; if (v) m.set(v, (m.get(v) || 0) + 1); }
   return m;
-};
+}
 
 /**
- * mount(el, { filters, data, onChange, showStatus })
- * data = { active, terminated|null }. Calls onChange(filters) after each change.
+ * mountSidebar(el, { filters, data, onChange, onHash, showStatus, showScreens, statusCounts })
+ * onChange(f) after a filter edit; onHash(hash) when a saved screen or the watchlist is opened.
  */
-export function mountFilters(el, { filters, data, onChange, showStatus = true, statusCounts }) {
-  const f = filters;
-  let open = null;
-  let narrow = "";
+export function mountSidebar(el, opts) {
+  const f = opts.filters;
+  const data = opts.data;
+  let statusCounts = opts.statusCounts || {};
+  let showAllPrograms = false;
+  let refocus = null;
 
-  function fire() { writeFilters(f); render(); onChange(f); }
+  const universe = () => rowsForStatus(data, f.status === "All" && !data.terminated ? "Active" : f.status);
 
-  function universe() {
-    const rows = f.status === "Terminated" ? data.terminated || [] : f.status === "All" ? data.active.concat(data.terminated || []) : data.active;
-    return rows;
-  }
+  function fire(rerender = true) { writeFilters(f); if (rerender) render(); opts.onChange(f); }
 
-  function chip(key, label, active, body) {
-    return `<div class="chip-wrap">
-      <button type="button" class="chip ${active ? "on" : ""}" data-pop="${key}" aria-expanded="${open === key}">${esc(label)}${active ? ` <span class="x" data-clear="${key}" aria-label="Clear ${esc(label)}">×</span>` : ""}</button>
-      ${open === key ? `<div class="pop" role="dialog">${body}</div>` : ""}
+  /* ----- small builders ----- */
+  const check = (key, value, label, n, on) =>
+    `<label class="check"><input type="checkbox" data-key="${key}" value="${esc(value)}" ${on ? "checked" : ""}><span>${esc(label)}</span>${n != null ? `<span class="n num">${int(n)}</span>` : ""}</label>`;
+  const flag = (key, label, n) =>
+    `<label class="check"><input type="checkbox" data-flag="${key}" ${f[key] ? "checked" : ""}><span>${esc(label)}</span>${n != null ? `<span class="n num">${int(n)}</span>` : ""}</label>`;
+  const num = (field, ph, cls = "short") =>
+    `<input class="inp ${cls} ${f[field] !== "" && f[field] != null ? "set" : ""} num" inputmode="decimal" data-field="${field}" id="fld-${field}" placeholder="${ph}" value="${esc(f[field] ?? "")}" aria-label="${field}">`;
+
+  function tokenField(key, label, options, placeholder) {
+    const sel = f[key];
+    const listId = `dl-${key}`;
+    return `<div class="f-group">
+      <span class="f-label">${label}${sel.length ? ` <button type="button" class="text-btn" data-clear="${key}">Clear</button>` : ""}</span>
+      ${sel.length ? `<div class="tokens">${sel.map((v) => `<span class="token">${esc(labelFor(key, v))}<button type="button" data-untoken="${key}" data-val="${esc(v)}" aria-label="Remove ${esc(labelFor(key, v))}">×</button></span>`).join("")}</div>` : ""}
+      <input class="inp" id="tok-${key}" data-token="${key}" list="${listId}" placeholder="${placeholder}" autocomplete="off">
+      <datalist id="${listId}">${options.map(([, l]) => `<option value="${esc(l)}"></option>`).join("")}</datalist>
     </div>`;
   }
 
-  function checklist(key, options, labelFn = (v) => v, searchable = false) {
-    const sel = new Set(f[key]);
-    return `${searchable ? `<input type="search" class="pop-search" placeholder="Type to narrow…" data-narrow="${key}">` : ""}
-      <div class="pop-list">${options.map(([v, n]) => `
-        <label class="check" data-val="${esc(String(v).toLowerCase())}"><input type="checkbox" data-key="${key}" value="${esc(v)}" ${sel.has(v) ? "checked" : ""}>
-        <span>${esc(labelFn(v))}</span><span class="muted num">${int(n)}</span></label>`).join("")}</div>
-      <div class="pop-foot"><button type="button" class="link-btn" data-clear="${key}">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`;
+  function labelFor(key, v) {
+    if (key === "counties") return v.split("|").reverse().join(", ");
+    return v;
   }
 
-  function render() {
+  function optionsFor(key) {
     const rows = universe();
-    const sorted = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]);
-    const states = [...count(rows, "st").entries()].sort((a, b) => a[0].localeCompare(b[0]));
-    const countyRows = f.states.length ? data.active.filter((r) => f.states.includes(r.st) && r.county) : [];
-    const counties = sorted(count(countyRows.map((r) => ({ k: `${r.st}|${r.county}` })), "k"));
-    const term = f.status !== "Active";
-    const act = f.status !== "Terminated";
-    const range = (a, b, unit = "") => (a || b ? `${a || "…"}–${b || "…"}${unit}` : "");
-
-    const sc = statusCounts || {};
-    el.innerHTML = `
-      ${showStatus ? `<div class="seg" role="group" aria-label="Loan status">
-        ${["Active", "Terminated", "All"].map((s) => `<button type="button" data-status="${s}" class="${f.status === s ? "on" : ""}">${s.toUpperCase()}${sc[s] != null ? ` · ${int(sc[s])}` : ""}</button>`).join("")}
-      </div>` : ""}
-      <div class="filter-row">
-        <span class="eyebrow muted">FILTERS</span>
-        ${chip("states", f.states.length ? `State: ${f.states.join(", ")}` : "State", f.states.length,
-          checklist("states", states, (s) => `${s}${STATE_NAMES[s] ? " · " + STATE_NAMES[s] : ""}`, true))}
-        ${f.states.length && act ? chip("counties", f.counties.length ? `County: ${f.counties.length}` : "County", f.counties.length,
-          checklist("counties", counties, (k) => k.split("|").reverse().join(", "), true)) : ""}
-        ${chip("biz", f.biz.length ? f.biz.map((b) => ASSET_TYPES[b] || b).join(", ") : "Asset type", f.biz.length,
-          checklist("biz", sorted(count(rows, "biz")), (b) => ASSET_TYPES[b] || b))}
-        ${chip("programs", f.programs.length ? `Program: ${f.programs.length > 2 ? f.programs.length : f.programs.join(", ")}` : "Program", f.programs.length,
-          checklist("programs", sorted(count(rows, "program"))))}
-        ${chip("rate", range(f.rateMin, f.rateMax, "%") ? `Rate ${range(f.rateMin, f.rateMax, "%")}` : "Rate", f.rateMin || f.rateMax,
-          `<div class="pop-range"><label>From <input type="number" step="0.25" min="0" data-field="rateMin" value="${esc(f.rateMin)}">%</label>
-           <label>To <input type="number" step="0.25" min="0" data-field="rateMax" value="${esc(f.rateMax)}">%</label></div>
-           <div class="pop-foot"><button type="button" class="link-btn" data-clear="rate">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`)}
-        ${chip("maturity", range(f.matFrom, f.matTo) ? `Matures ${range(f.matFrom, f.matTo)}` : "Maturity", f.matFrom || f.matTo,
-          `<div class="pop-range"><label>From <input type="number" placeholder="year" data-field="matFrom" value="${esc(f.matFrom)}"></label>
-           <label>To <input type="number" placeholder="year" data-field="matTo" value="${esc(f.matTo)}"></label></div>
-           <div class="pop-foot"><button type="button" class="link-btn" data-clear="maturity">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`)}
-        ${chip("servicers", f.servicers.length ? `Servicer: ${f.servicers.length > 1 ? f.servicers.length : f.servicers[0]}` : "Servicer", f.servicers.length,
-          checklist("servicers", sorted(count(rows, "servicer")), (s) => s, true))}
-        ${act ? `<button type="button" class="chip ${f.s8 ? "on" : ""}" data-toggle="s8">Has Section 8${f.s8 ? ' <span class="x">×</span>' : ""}</button>` : ""}
-        ${act ? chip("hapBy", f.hapBy ? `HAP expires by ${f.hapBy}` : "HAP expiring", f.hapBy,
-          `<div class="pop-range"><label>Expires by <input type="number" placeholder="year" data-field="hapBy" value="${esc(f.hapBy)}"></label></div>
-           <div class="pop-foot"><button type="button" class="link-btn" data-clear="hapBy">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`) : ""}
-        <button type="button" class="chip ${f.te ? "on" : ""}" data-toggle="te">Tax-exempt${f.te ? ' <span class="x">×</span>' : ""}</button>
-        <button type="button" class="chip ${f.tc ? "on" : ""}" data-toggle="tc">LIHTC${f.tc ? ' <span class="x">×</span>' : ""}</button>
-        ${term ? chip("termed", range(f.termFrom, f.termTo) ? `Terminated ${range(f.termFrom, f.termTo)}` : "Terminated", f.termFrom || f.termTo,
-          `<div class="pop-range"><label>From <input type="number" placeholder="year" data-field="termFrom" value="${esc(f.termFrom)}"></label>
-           <label>To <input type="number" placeholder="year" data-field="termTo" value="${esc(f.termTo)}"></label></div>
-           <div class="pop-foot"><button type="button" class="link-btn" data-clear="termed">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`) : ""}
-        ${term ? chip("termTypes", f.termTypes.length ? `Type: ${f.termTypes.length > 1 ? f.termTypes.length : f.termTypes[0]}` : "Termination type", f.termTypes.length,
-          checklist("termTypes", sorted(count(data.terminated || [], "term_type")))) : ""}
-        ${f.matWithin ? `<button type="button" class="chip on" data-clear="matWithin">Matures ≤ ${esc(f.matWithin)} mo <span class="x">×</span></button>` : ""}
-        ${f.hapWithin ? `<button type="button" class="chip on" data-clear="hapWithin">HAP expires ≤ ${esc(f.hapWithin)} mo <span class="x">×</span></button>` : ""}
-        ${f.unitsMin || f.unitsMax ? `<button type="button" class="chip on" data-clear="units">Units ${esc(f.unitsMin || "…")}–${esc(f.unitsMax || "…")} <span class="x">×</span></button>` : ""}
-        ${f.upbMin || f.upbMax ? `<button type="button" class="chip on" data-clear="upb">Balance ${f.upbMin ? "$" + (+f.upbMin / 1e6).toFixed(1) + "M" : "…"}–${f.upbMax ? "$" + (+f.upbMax / 1e6).toFixed(1) + "M" : "…"} <span class="x">×</span></button>` : ""}
-        ${f.reacMax ? `<button type="button" class="chip on" data-clear="reacMax">REAC ≤ ${esc(f.reacMax)} <span class="x">×</span></button>` : ""}
-        ${f.near ? `<button type="button" class="chip on" data-clear="near">Within ${esc(f.near.split(",")[2])} mi of ${esc(f.near.split(",").slice(3).join(","))} <span class="x">×</span></button>` : ""}
-        ${anyActive() ? `<button type="button" class="link-btn" data-reset>Clear all</button>` : ""}
-      </div>`;
-    const n = el.querySelector(".pop-search");
-    if (n) {
-      n.value = narrow;
-      applyNarrow(narrow);
-      if (document.activeElement === document.body || !document.activeElement || el.contains(document.activeElement) === false) n.focus();
+    if (key === "states") return [...counts(rows, "st").keys()].sort().map((s) => [s, STATE_NAMES[s] ? `${s} · ${STATE_NAMES[s]}` : s]);
+    if (key === "counties") {
+      const rs = data.active.filter((r) => f.states.includes(r.st) && r.county);
+      return [...counts(rs.map((r) => ({ k: `${r.st}|${r.county}` })), "k").keys()].sort().map((k) => [k, k.split("|").reverse().join(", ")]);
     }
+    if (key === "servicers") return [...counts(rows, "servicer").entries()].sort((a, b) => b[1] - a[1]).map(([s]) => [s, s]);
+    return [];
   }
 
-  function applyNarrow(q) {
-    q = q.toLowerCase();
-    el.querySelectorAll(".pop-list .check").forEach((c) => { c.style.display = !q || c.textContent.toLowerCase().includes(q) ? "" : "none"; });
+  /** Resolve typed text to an option value: exact code, exact name, then prefix. */
+  function resolve(key, text) {
+    const q = text.trim().toLowerCase();
+    if (!q) return null;
+    const list = optionsFor(key);
+    if (key === "states") {
+      const code = q.toUpperCase();
+      if (STATE_NAMES[code] && list.some(([v]) => v === code)) return code;
+      const byName = Object.entries(STATE_NAMES).find(([, n]) => n.toLowerCase() === q);
+      if (byName) return byName[0];
+    }
+    const exact = list.find(([v, l]) => v.toLowerCase() === q || l.toLowerCase() === q);
+    if (exact) return exact[0];
+    const pre = list.find(([v, l]) => l.toLowerCase().startsWith(q) || v.toLowerCase().startsWith(q) || l.toLowerCase().includes("· " + q));
+    if (pre) return pre[0];
+    const has = list.find(([, l]) => l.toLowerCase().includes(q));
+    return has ? has[0] : null;
+  }
+
+  /* ----- sections ----- */
+  function hashCount(hash) {
+    try {
+      const p = new URLSearchParams(hash);
+      const g = { ...DEFAULT_FILTERS };
+      for (const k of Object.keys(DEFAULT_FILTERS)) if (p.has(k)) {
+        const v = p.get(k);
+        g[k] = Array.isArray(DEFAULT_FILTERS[k]) ? (v ? v.split("|") : []) : typeof DEFAULT_FILTERS[k] === "boolean" ? v === "1" : v;
+      }
+      if (g.status !== "Active" && !data.terminated) return null;
+      return applyFilters(rowsForStatus(data, g.status), g).length;
+    } catch { return null; }
+  }
+
+  function screensSection() {
+    if (!opts.showScreens) return "";
+    const list = screens.list();
+    const cur = location.hash.replace(/^#/, "");
+    const wl = watch.fhas();
+    const wHash = `status=All&watch=${wl.join("|")}&screen=${encodeURIComponent("My watchlist")}`;
+    return `<section class="side-sec">
+      <div class="side-head"><b>Saved screens</b></div>
+      ${list.length ? list.map((s) => {
+        const n = hashCount(s.hash);
+        return `<a href="#${esc(s.hash)}" class="side-link ${cur === s.hash ? "on" : ""}" data-hash="${esc(s.hash)}"><span>${esc(s.name)}</span><span style="display:flex;gap:4px;align-items:center"><span class="n num">${n == null ? "" : int(n)}</span><button type="button" class="x" data-del-screen="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button></span></a>`;
+      }).join("") : `<span class="side-empty">Set up filters, then click Save screen.</span>`}
+    </section>
+    <section class="side-sec">
+      <a href="#${esc(wHash)}" class="side-link ${f.screen === "My watchlist" ? "on" : ""}" data-hash="${esc(wHash)}" ${wl.length ? "" : 'aria-disabled="true"'}><span>★ My watchlist</span><span class="n num">${int(wl.length)}</span></a>
+      ${wl.length ? "" : `<span class="side-empty">Click the ☆ on any loan to follow it.</span>`}
+    </section>`;
+  }
+
+  // Balance inputs are typed in $M but stored in dollars.
+  function numM(field, ph) {
+    const v = f[field] === "" ? "" : String(+f[field] / 1e6);
+    return `<input class="inp short ${v ? "set" : ""} num" inputmode="decimal" data-field-m="${field}" id="fld-${field}" placeholder="${ph}" value="${esc(v)}" aria-label="${field} in millions">`;
+  }
+
+  function filtersSection() {
+    const rows = universe();
+    const act = f.status !== "Terminated";
+    const term = f.status !== "Active";
+    const progList = [...counts(rows, "program").entries()].sort((a, b) => b[1] - a[1]);
+    const shown = showAllPrograms ? progList : progList.filter(([p]) => MAIN_PROGRAMS.includes(p) || f.programs.includes(p));
+    const bizCounts = counts(rows, "biz");
+    const termTypes = data.terminated ? [...counts(data.terminated, "term_type").entries()].sort((a, b) => b[1] - a[1]).slice(0, 6) : [];
+    const sc = statusCounts;
+    return `<section class="side-sec">
+      <div class="side-head"><b>Filters</b>${anyActive() ? `<button type="button" class="text-btn" data-reset>Clear all</button>` : ""}</div>
+      ${opts.showStatus !== false ? `<div class="f-group"><div class="seg" role="group" aria-label="Loan status">
+        ${[["Active", "Active"], ["Terminated", "Paid off"], ["All", "All"]].map(([v, l]) => `<button type="button" data-status="${v}" class="${f.status === v ? "on" : ""}" aria-pressed="${f.status === v}"><span>${l}</span>${sc[v] != null ? `<span class="num">${int(sc[v])}</span>` : ""}</button>`).join("")}
+      </div></div>` : ""}
+      ${f.watch.length ? `<div class="f-group"><span class="f-label">Watchlist only <button type="button" class="text-btn" data-clear="watch">Show all loans</button></span></div>` : ""}
+      ${f.near ? `<div class="f-group"><span class="f-label">Near <button type="button" class="text-btn" data-clear="near">Clear</button></span><span>Within ${esc(f.near.split(",")[2])} miles of ${esc(f.near.split(",").slice(3).join(","))}</span></div>` : ""}
+      ${tokenField("states", "State", optionsFor("states"), "Type VA or Virginia, then Enter")}
+      ${f.states.length && act ? tokenField("counties", "County", optionsFor("counties"), "Type a county") : ""}
+      <div class="f-group"><span class="f-label">Asset type</span>
+        ${["MF Residential", "MF Healthcare", "MF Hospitals"].map((b) => check("biz", b, ASSET_TYPES[b], bizCounts.get(b) || 0, f.biz.includes(b))).join("")}
+      </div>
+      <div class="f-group"><span class="f-label">Program</span>
+        ${shown.map(([p, n]) => check("programs", p, p, n, f.programs.includes(p))).join("")}
+        ${progList.length > shown.length || showAllPrograms ? `<button type="button" class="text-btn" style="align-self:flex-start" data-more-programs>${showAllPrograms ? "Fewer programs" : `All ${progList.length} programs`}</button>` : ""}
+      </div>
+      <div class="f-group"><span class="f-label">Interest rate</span>
+        <div class="f-row">${num("rateMin", "min")}<span>to</span>${num("rateMax", "max")}<span>%</span></div></div>
+      <div class="f-group"><span class="f-label">${f.status === "Active" ? "Unpaid balance" : "Loan amount"}, $M</span>
+        <div class="f-row">${numM("upbMin", "min")}<span>to</span>${numM("upbMax", "max")}</div></div>
+      <div class="f-group"><span class="f-label">Units or beds</span>
+        <div class="f-row">${num("unitsMin", "min")}<span>to</span>${num("unitsMax", "max")}</div></div>
+      ${act ? `<div class="f-group"><span class="f-label">Loan matures</span>
+        <div class="f-row"><span>within</span>${num("matWithin", "months")}<span>months</span></div>
+        <div class="f-row"><span>or</span>${num("matFrom", "year")}<span>to</span>${num("matTo", "year")}</div></div>
+      <div class="f-group"><span class="f-label">Section 8</span>
+        ${flag("s8", "Has a HAP contract")}
+        <div class="f-row"><span>HAP ends within</span>${num("hapWithin", "months")}<span>mo</span></div></div>` : ""}
+      ${term ? `<div class="f-group"><span class="f-label">Paid off</span>
+        <div class="f-row">${num("termFrom", "year")}<span>to</span>${num("termTo", "year")}</div>
+        ${termTypes.map(([t, n]) => check("termTypes", t, t, n, f.termTypes.includes(t))).join("")}</div>` : ""}
+      ${tokenField("servicers", "Servicer", optionsFor("servicers"), "Type a servicer")}
+      <div class="f-group"><span class="f-label">Other</span>
+        ${flag("te", "Tax-exempt bonds")}
+        ${flag("tc", "LIHTC")}
+        ${act ? `<div class="f-row"><span>REAC at most</span>${num("reacMax", "score")}</div>` : ""}
+      </div>
+    </section>`;
   }
 
   function anyActive() {
-    return Object.keys(DEFAULT_FILTERS).some((k) => !["status", "q", "sort", "dir"].includes(k) &&
-      (Array.isArray(f[k]) ? f[k].length : f[k]));
+    return Object.keys(DEFAULT_FILTERS).some((k) => !["status", "q", "sort", "dir", "screen"].includes(k) && (Array.isArray(f[k]) ? f[k].length : f[k]));
   }
 
-  function clear(key) {
-    const groups = { rate: ["rateMin", "rateMax"], maturity: ["matFrom", "matTo"], termed: ["termFrom", "termTo"], units: ["unitsMin", "unitsMax"], upb: ["upbMin", "upbMax"] };
-    if (key === "near" && f.sort === "dist") { f.sort = "upb"; f.dir = "desc"; }
-    for (const k of groups[key] || [key]) f[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
-    if (key === "states") f.counties = [];
+  function render() {
+    const scroll = el.scrollTop;
+    const active = el.contains(document.activeElement) ? document.activeElement.id : null;
+    el.innerHTML = screensSection() + filtersSection();
+    el.scrollTop = scroll;
+    const target = refocus || active;
+    refocus = null;
+    if (target) { const n = document.getElementById(target); if (n) n.focus(); }
   }
 
+  function clear(k) {
+    f[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
+    if (k === "states") f.counties = [];
+    if (k === "near" && f.sort === "dist") { f.sort = "upb"; f.dir = "desc"; }
+    if (k === "watch") f.screen = "";
+  }
+
+  function addToken(key, input) {
+    const v = resolve(key, input.value);
+    if (!v) { input.setCustomValidity("No match"); input.reportValidity(); return; }
+    input.setCustomValidity("");
+    if (!f[key].includes(v)) f[key] = [...f[key], v];
+    if (key === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0]));
+    f.screen = "";
+    refocus = `tok-${key}`;
+    fire();
+  }
+
+  /* ----- events ----- */
   el.addEventListener("click", (e) => {
     const t = e.target;
-    const clr = t.closest("[data-clear]");
-    if (clr) { e.stopPropagation(); clear(clr.dataset.clear); if (!clr.closest(".pop")) open = null; fire(); return; }
-    if (t.closest("[data-reset]")) { for (const k of Object.keys(DEFAULT_FILTERS)) if (!["status", "sort", "dir", "q"].includes(k)) clear(k); open = null; fire(); return; }
-    if (t.closest("[data-close]")) { open = null; render(); return; }
+    const del = t.closest("[data-del-screen]");
+    if (del) { e.preventDefault(); e.stopPropagation(); screens.remove(del.dataset.delScreen); render(); return; }
+    const scr = t.closest("[data-hash]");
+    if (scr) { e.preventDefault(); if (scr.getAttribute("aria-disabled") === "true") return; opts.onHash(scr.dataset.hash); return; }
     const st = t.closest("[data-status]");
-    if (st) { f.status = st.dataset.status; if (f.status === "Terminated" && ["upb", "months_left", "hap_exp"].includes(f.sort)) f.sort = "term_date"; if (f.status === "Active" && f.sort === "term_date") f.sort = "upb"; open = null; fire(); return; }
-    const tg = t.closest("[data-toggle]");
-    if (tg) { f[tg.dataset.toggle] = !f[tg.dataset.toggle]; fire(); return; }
-    const p = t.closest("[data-pop]");
-    if (p) { open = open === p.dataset.pop ? null : p.dataset.pop; narrow = ""; render(); }
+    if (st) {
+      f.status = st.dataset.status; f.screen = "";
+      if (f.status === "Terminated" && ["upb", "months_left", "hap_exp", "savings", "score"].includes(f.sort)) { f.sort = "term_date"; f.dir = "desc"; }
+      if (f.status === "Active" && f.sort === "term_date") { f.sort = "upb"; f.dir = "desc"; }
+      fire(); return;
+    }
+    const un = t.closest("[data-untoken]");
+    if (un) { const k = un.dataset.untoken; f[k] = f[k].filter((v) => v !== un.dataset.val); if (k === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0])); f.screen = ""; fire(); return; }
+    const c = t.closest("[data-clear]");
+    if (c) { clear(c.dataset.clear); f.screen = ""; fire(); return; }
+    if (t.closest("[data-reset]")) { for (const k of Object.keys(DEFAULT_FILTERS)) if (!["status", "sort", "dir"].includes(k)) clear(k); fire(); return; }
+    if (t.closest("[data-more-programs]")) { showAllPrograms = !showAllPrograms; render(); }
   });
 
   el.addEventListener("change", (e) => {
     const t = e.target;
     if (t.dataset.key) {
-      const k = t.dataset.key;
-      const s = new Set(f[k]);
+      const k = t.dataset.key, s = new Set(f[k]);
       t.checked ? s.add(t.value) : s.delete(t.value);
-      f[k] = [...s];
-      if (k === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0]));
-      writeFilters(f); onChange(f);
-      // Re-render the chip label without closing the popover.
-      const scroll = el.querySelector(".pop-list")?.scrollTop;
-      render();
-      const list = el.querySelector(".pop-list"); if (list && scroll) list.scrollTop = scroll;
+      f[k] = [...s]; f.screen = ""; fire();
+    } else if (t.dataset.flag) {
+      f[t.dataset.flag] = t.checked; f.screen = ""; fire();
     } else if (t.dataset.field) {
-      f[t.dataset.field] = t.value; writeFilters(f); onChange(f);
+      f[t.dataset.field] = t.value.trim(); f.screen = ""; fire();
+    } else if (t.dataset.fieldM) {
+      const v = t.value.trim().replace(/[$,m]/gi, "");
+      f[t.dataset.fieldM] = v === "" || isNaN(+v) ? "" : String(Math.round(+v * 1e6)); f.screen = ""; fire();
+    } else if (t.dataset.token && t.value) {
+      // Picking from the suggestion list fires change: add it right away.
+      if (optionsFor(t.dataset.token).some(([, l]) => l === t.value)) addToken(t.dataset.token, t);
     }
   });
 
   el.addEventListener("keydown", (e) => {
     const t = e.target;
-    if (e.key !== "Enter" || !t.dataset.narrow) return;
-    e.preventDefault();
-    const q = t.value.trim().toLowerCase();
-    if (!q) return;
-    const rows = [...el.querySelectorAll(".pop-list .check")].filter((c) => c.style.display !== "none");
-    const exact = rows.find((c) => {
-      const v = c.querySelector("input").value.toLowerCase();
-      const label = c.querySelector("span").textContent.toLowerCase();
-      return v === q || label === q || label.endsWith("· " + q);
-    });
-    const pick = exact || rows[0];
-    if (!pick) return;
-    const box = pick.querySelector("input");
-    const key = box.dataset.key;
-    if (!f[key].includes(box.value)) f[key] = [...f[key], box.value];
-    if (key === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0]));
-    narrow = "";
-    writeFilters(f); onChange(f); render();
+    if (e.key === "Enter" && t.dataset.token) { e.preventDefault(); addToken(t.dataset.token, t); }
+    if (e.key === "Enter" && (t.dataset.field || t.dataset.fieldM)) { e.preventDefault(); t.blur(); }
   });
-
-  el.addEventListener("input", (e) => {
-    const t = e.target;
-    if (t.dataset.narrow) { narrow = t.value; applyNarrow(narrow); }
-  });
-
-  // A click inside the bar re-renders it, which detaches e.target before this runs,
-  // so only treat clicks on elements still in the page as "outside".
-  document.addEventListener("click", (e) => { if (open && e.target.isConnected && !el.contains(e.target)) { open = null; render(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { open = null; render(); } });
 
   render();
-  return { render, setCounts(c) { statusCounts = c; render(); } };
+  return {
+    render,
+    setCounts(c) { statusCounts = c; render(); },
+  };
 }

@@ -57,11 +57,11 @@ function promptSignIn() {
   gate.id = "gate";
   gate.innerHTML = `
     <div class="gate-card">
-      <p class="eyebrow">FHA LOAN ATLAS</p>
+      <span class="kicker">FHA Loan Atlas</span>
       <h1>Every FHA multifamily loan, active and paid off.</h1>
       <p>Built monthly from HUD's insured mortgage files and property data.</p>
-      <a class="btn btn-dark" id="gate-go">Sign in with your work account</a>
-      <p class="muted small">Greysteel accounts only.</p>
+      <a class="go" id="gate-go">Sign in with your work account</a>
+      <p class="small">Greysteel accounts only.</p>
     </div>`;
   document.body.appendChild(gate);
   gate.querySelector("#gate-go").href = signInUrl();
@@ -122,7 +122,7 @@ export function boot(activeNav) {
   paintSession();
   loadMeta().then((m) => {
     const el = document.getElementById("asof");
-    if (el && m.hud_as_of) el.textContent = `HUD data as of ${longDate(m.hud_as_of)}`;
+    if (el && m.hud_as_of) el.textContent = `HUD data through ${longDate(m.hud_as_of)}`;
   }).catch(() => {});
   return true;
 }
@@ -134,6 +134,7 @@ export const int = (n) => (n == null ? "—" : Math.round(n).toLocaleString("en-
 export const pct = (n, d = 2) => (n == null ? "—" : `${Number(n).toFixed(d)}%`);
 export function money(n, { exact = false } = {}) {
   if (n == null) return "—";
+  if (n < 0) return "-" + money(-n, { exact });
   if (exact) return "$" + Math.round(n).toLocaleString("en-US");
   const a = Math.abs(n);
   if (a >= 1e9) return `$${(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)}B`;
@@ -165,6 +166,7 @@ export const DEFAULT_FILTERS = {
   rateMin: "", rateMax: "", matFrom: "", matTo: "", termFrom: "", termTo: "", termTypes: [],
   s8: false, hapBy: "", te: false, tc: false, sort: "upb", dir: "desc",
   matWithin: "", hapWithin: "", unitsMin: "", unitsMax: "", upbMin: "", upbMax: "", reacMax: "", near: "",
+  watch: [], screen: "",
 };
 
 /** Months from today to an ISO date (negative if past). */
@@ -215,11 +217,12 @@ export function writeFilters(f) {
     else if (v !== d && v !== "") p.set(k, v);
   }
   const s = p.toString();
+  window.__fhaHash = s;
   history.replaceState(null, "", location.pathname + location.search + (s ? "#" + s : ""));
   try { localStorage.setItem(FILTER_KEY, s); } catch { /* storage off */ }
   document.querySelectorAll("[data-nav]").forEach((a) => {
     const base = a.getAttribute("href").split("#")[0];
-    a.setAttribute("href", s && a.dataset.nav !== "property" ? `${base}#${s}` : base);
+    if (a.dataset.keep === "1") a.setAttribute("href", s ? `${base}#${s}` : base);
   });
 }
 
@@ -240,8 +243,10 @@ export function applyFilters(rows, f) {
   const bMin = f.upbMin === "" ? null : +f.upbMin, bMax = f.upbMax === "" ? null : +f.upbMax;
   const reacMax = f.reacMax === "" ? null : +f.reacMax;
   const near = parseNear(f.near);
+  const watchSet = f.watch && f.watch.length ? new Set(f.watch) : null;
 
   return rows.filter((r) => {
+    if (watchSet && !watchSet.has(r.fha)) return false;
     if (states && !states.has(r.st)) return false;
     if (counties && !counties.has(`${r.st}|${r.county}`)) return false;
     if (biz && !biz.has(r.biz)) return false;

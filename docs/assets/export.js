@@ -42,10 +42,12 @@ const COLUMNS = [
   ["Management Agent", (r) => r.mgmt, 30],
   ["Terminated", (r) => d(r.term_date), 11, "mm/dd/yyyy"],
   ["Termination Type", (r) => r.term_type, 18],
+  ["Refi Savings / Yr", (r) => (r.savings == null ? null : Math.round(r.savings)), 15, "$#,##0"],
+  ["Refi Score", (r) => r.score ?? null, 10],
   ["PBS8 Link", (r) => (r.pbs8 ? { text: "Open in PBS8", hyperlink: r.pbs8 } : null), 14],
 ];
 
-export async function exportRows(rows, filename, status) {
+export async function exportRows(rows, filename, status, rate) {
   const btn = document.getElementById("export");
   const label = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = "Building…"; }
@@ -53,7 +55,7 @@ export async function exportRows(rows, filename, status) {
     const ExcelJS = await loadExcelJS();
     const cols = COLUMNS.filter(([h]) =>
       !(status === "Active" && ["Status", "Terminated", "Termination Type"].includes(h)) &&
-      !(status === "Terminated" && ["Status", "Unpaid Balance", "Monthly P&I", "County", "HAP Expiration", "HAP Units", "REAC", "Management Agent", "PBS8 Link"].includes(h)));
+      !(status === "Terminated" && ["Status", "Unpaid Balance", "Monthly P&I", "County", "HAP Expiration", "HAP Units", "REAC", "Management Agent", "PBS8 Link", "Refi Savings / Yr", "Refi Score"].includes(h)));
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("FHA Loans", { views: [{ state: "frozen", ySplit: 1, xSplit: 3 }] });
     ws.columns = cols.map(([header, , width, numFmt]) => ({ header, width, style: numFmt ? { numFmt } : {} }));
@@ -67,6 +69,13 @@ export async function exportRows(rows, filename, status) {
     const link = cols.findIndex(([h]) => h === "PBS8 Link") + 1;
     if (link) ws.getColumn(link).font = { color: { argb: "FF3B7F83" }, underline: true };
 
+    if (rate && status !== "Terminated") {
+      const notes = wb.addWorksheet("Notes");
+      notes.addRow(["Source", "HUD FHA multifamily insured mortgages (active and terminated) and HUD Insured Multifamily Properties"]);
+      notes.addRow(["Refi savings", `Current P&I vs. today's balance re-amortized at ${rate.toFixed(2)}% over the same remaining term, before MIP and closing costs`]);
+      notes.addRow(["Unpaid balance", "HUD's scheduled amortized balance; actual balances can differ"]);
+      notes.getColumn(1).width = 16; notes.getColumn(2).width = 110; notes.getColumn(1).font = { bold: true };
+    }
     const buf = await wb.xlsx.writeBuffer();
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));

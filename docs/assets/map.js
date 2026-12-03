@@ -1,42 +1,44 @@
 import { boot, loadLoans, readFilters, writeFilters, applyFilters, esc, int, pct, money, monthYear, propertyUrl, programColor, PROGRAM_COLORS, STATE_NAMES } from "./core.js";
-import { mountFilters } from "./filters.js";
+import { mountSidebar } from "./filters.js";
 import { parse, wireAsk } from "./ask.js";
+import { watch } from "./store.js";
 
 const L = window.L;
 const f = readFilters();
 const focus = new URLSearchParams(location.hash.replace(/^#/, "")).get("focus");
 f.status = "Active"; // HUD's property layer only places active loans.
-let data, map, layer, renderer, first = true;
+let data, map, layer, renderer, side;
 
 function popup(r) {
-  return `<a class="pname" href="${propertyUrl(r)}">${esc(r.name)}</a>
-    <div class="psub">${esc([r.city, r.st].filter(Boolean).join(", "))} · ${int(r.units)} units</div>
-    <div style="margin-top:6px" class="num">${esc(r.program)} · <b>${pct(r.rate)}</b> · ${money(r.upb)} UPB · matures ${monthYear(r.maturity)}</div>
-    <div class="psub">${esc(r.servicer || "")}</div>
-    ${r.pbs8 ? `<div style="margin-top:6px"><a href="${esc(r.pbs8)}" target="_blank" rel="noopener">Section 8 · open in PBS8 ↗</a></div>` : ""}`;
+  return `<a class="pname" href="${propertyUrl(r)}">${esc(r.name)}</a>${watch.has(r.fha) ? ' <span style="color:#f29651">★</span>' : ""}
+    <div class="psub">${esc([r.city, r.st].filter(Boolean).join(", "))} · ${int(r.units)} units · ${esc(r.program)}</div>
+    <div class="num" style="margin-top:4px">${pct(r.rate)} · ${money(r.upb)} balance · matures ${monthYear(r.maturity)}</div>
+    ${r.hap_exp ? `<div class="num">HAP ends ${monthYear(r.hap_exp)} · <a class="ext" href="${esc(r.pbs8)}" target="_blank" rel="noopener">PBS8 ↗</a></div>` : ""}
+    <div class="psub">${esc(r.servicer || "")}</div>`;
 }
 
 function update() {
-  const rows = applyFilters(data.active, f).filter((r) => r.lat && r.lon);
+  const all = applyFilters(data.active, f);
+  const rows = all.filter((r) => r.lat && r.lon);
   layer.clearLayers();
   let focused = null;
   for (const r of rows) {
+    const w = watch.has(r.fha);
     const m = L.circleMarker([r.lat, r.lon], {
       renderer, radius: Math.max(3, Math.min(14, Math.sqrt((r.upb || 0) / 1e6) * 1.6)),
-      color: "#ffffff", weight: 0.6, fillColor: programColor(r.program), fillOpacity: 0.75,
+      color: w ? "#081937" : "#ffffff", weight: w ? 2 : 0.6, fillColor: programColor(r.program), fillOpacity: 0.78,
     }).bindPopup(() => popup(r), { maxWidth: 320 });
     m.addTo(layer);
     if (focus && r.fha === focus) focused = m;
   }
   const upb = rows.reduce((s, r) => s + (r.upb || 0), 0);
-  const stat = (l, v) => `<div class="stat"><span class="eyebrow">${l}</span><span class="v">${v}</span></div>`;
-  document.getElementById("stats").innerHTML = stat("LOANS ON MAP", int(rows.length)) + stat("UNPAID BALANCE", money(upb)) +
-    stat("UNITS / BEDS", int(rows.reduce((s, r) => s + (r.units || 0), 0))) + stat("WITH SECTION 8", int(rows.filter((r) => r.pbs8).length));
-  document.getElementById("title").textContent = f.states.length === 1 ? (STATE_NAMES[f.states[0]] || f.states[0]) : f.states.length ? f.states.join(" · ") : "United States";
+  const missing = all.length - rows.length;
+  document.getElementById("summary").textContent = `${int(rows.length)} loans on the map · ${money(upb)} balance · ${int(rows.reduce((s, r) => s + (r.units || 0), 0))} units · ${int(rows.filter((r) => r.pbs8).length)} with Section 8${missing ? ` · ${int(missing)} without a location` : ""}`;
+  const where = f.states.length === 1 ? STATE_NAMES[f.states[0]] || f.states[0] : f.states.length ? f.states.join(", ") : "";
+  document.getElementById("title").textContent = f.near ? `Active loans near ${f.near.split(",").slice(3).join(",")}` : where ? `Active loans in ${where}` : "Active loans on the map";
 
   if (focused) { map.setView(focused.getLatLng(), 14); focused.openPopup(); }
-  else if (rows.length && (f.states.length || f.q || !first)) map.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])).pad(0.05), { maxZoom: 13 });
-  first = false;
+  else if (rows.length && (f.states.length || f.q || f.near || f.watch.length || f.servicers.length || f.counties.length)) map.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])).pad(0.05), { maxZoom: 13 });
 }
 
 async function main() {
@@ -47,13 +49,18 @@ async function main() {
   renderer = L.canvas({ padding: 0.5 });
   layer = L.layerGroup().addTo(map);
   document.getElementById("legend").innerHTML = Object.entries(PROGRAM_COLORS).map(([k, c]) => `<span><i class="dot" style="background:${c}"></i>${k}</span>`).join("") +
-    `<span><i class="dot" style="background:#b8b7bd"></i>Other</span><span class="muted">Circle size = unpaid balance</span>`;
-  document.getElementById("q").value = f.q;
+    `<span><i class="dot" style="background:#b8b7bd"></i>Other</span><span>Circle size is the unpaid balance. Navy rings are on your watchlist.</span>`;
+  document.getElementById("q").value = f.q || "";
   data = await loadLoans();
-  const bar = mountFilters(document.getElementById("filters"), { filters: f, data, onChange: update, showStatus: false });
+  side = mountSidebar(document.getElementById("sidebar"), {
+    filters: f, data, showStatus: false, showScreens: true,
+    onChange: () => { f.status = "Active"; update(); },
+    onHash: (hash) => { location.href = `index.html#${hash}`; },
+  });
   wireAsk({
-    input: document.getElementById("q"), status: document.getElementById("ask-status"), getData: () => data, filters: f,
-    onApply: () => { f.status = "Active"; writeFilters(f); bar.render(); first = false; update(); },
+    input: document.getElementById("q"), status: document.getElementById("ask-status"), hint: document.getElementById("ask-hint"),
+    getData: () => data, filters: f,
+    onApply: () => { f.status = "Active"; writeFilters(f); side.render(); update(); },
   });
   writeFilters(f);
   update();
@@ -63,9 +70,13 @@ let t = null;
 document.getElementById("q").addEventListener("input", (e) => {
   clearTimeout(t);
   t = setTimeout(() => {
-    if (data && parse(e.target.value, data).understood) return;
+    if (data && e.target.value.trim() && parse(e.target.value, data).understood) return;
     f.q = e.target.value; writeFilters(f); if (data) update();
   }, 200);
 });
+document.getElementById("btn-list").addEventListener("click", () => { location.href = `index.html${location.hash}`; });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); document.getElementById("q").focus(); }
+});
 
-main().catch((e) => { if (!String(e.message).includes("Sign-in")) document.getElementById("map").innerHTML = `<p class="empty">Could not load the map: ${esc(e.message)}</p>`; });
+main().catch((e) => { if (!String(e.message).includes("Sign-in")) document.getElementById("summary").textContent = `Could not load the map: ${e.message}`; });

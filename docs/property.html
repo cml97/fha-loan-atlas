@@ -11,17 +11,22 @@
 <script src="assets/config.js"></script>
 </head>
 <body>
-<header class="masthead">
-  <div class="brand"><a href="index.html">FHA LOAN ATLAS</a><span class="asof" id="asof"></span></div>
-  <nav class="nav">
-    <a href="index.html" data-nav="loans">LOANS</a>
-    <a href="map.html" data-nav="map">MAP</a>
-    <a href="lenders.html" data-nav="lenders">LENDERS</a>
-    <a href="index.html#status=Terminated&amp;sort=term_date" data-nav="payoffs">RECENT PAYOFFS</a>
+<div class="app">
+<header class="topbar">
+  <a class="brand" href="index.html">FHA Loan Atlas</a>
+  <nav>
+    <a href="index.html" data-nav="loans" data-keep="1">Loans</a>
+    <a href="map.html" data-nav="map" data-keep="1">Map</a>
+    <a href="lenders.html" data-nav="lenders" data-keep="1">Lenders</a>
+    <a href="index.html#status=Terminated&amp;sort=term_date&amp;dir=desc" data-nav="payoffs">Payoffs</a>
   </nav>
+  <span class="spacer"></span>
+  <span class="asof" id="asof"></span>
   <div id="session"></div>
 </header>
-<main class="page" id="page"><div class="loading">Loading property…</div></main>
+
+<div class="page"><div class="page-inner" id="page"><div class="loading">Loading property…</div></div></div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script type="module" src="assets/property.js"></script>
 </body>

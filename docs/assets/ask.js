@@ -215,7 +215,7 @@ export function applyParsed(f, patch) {
 }
 
 /** Wire a search box: plain typing is a name search; Enter on a question runs the parser. */
-export function wireAsk({ input, status, getData, filters, onApply }) {
+export function wireAsk({ input, status, hint, getData, filters, onApply }) {
   const show = (html) => { status.innerHTML = html; status.hidden = !html; };
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
@@ -226,14 +226,14 @@ export function wireAsk({ input, status, getData, filters, onApply }) {
     e.preventDefault();
     applyParsed(filters, patch);
     input.value = "";
-    show(`<span class="eyebrow muted">Showing</span> ${said.map((s) => `<span class="said">${escapeHtml(s)}</span>`).join("")} <button type="button" class="link-btn" data-clear-ask>Clear</button>`);
+    if (hint) hint.hidden = true;
+    show(`Read as: ${said.map((s) => `<span class="said">${escapeHtml(s)}</span>`).join("")} <button type="button" class="text-btn" data-clear-ask>Undo</button>`);
     onApply(true);
   });
   input.addEventListener("input", () => {
     const data = getData();
-    if (!data || !input.value.trim()) return;
-    const { understood } = parse(input.value, data);
-    input.closest(".search")?.classList.toggle("asking", understood);
+    if (!hint) return;
+    hint.hidden = !(data && input.value.trim() && parse(input.value, data).understood);
   });
   status.addEventListener("click", (e) => {
     if (!e.target.closest("[data-clear-ask]")) return;
