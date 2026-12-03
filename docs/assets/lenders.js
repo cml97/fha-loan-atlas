@@ -1,5 +1,5 @@
 import { boot, loadLoans, readFilters, writeFilters, applyFilters, rowsForStatus, esc, int, pct, money, STATE_NAMES } from "./core.js";
-import { mountSidebar } from "./filters.js";
+import { mountFilters } from "./filters.js";
 
 const f = readFilters();
 let data, by = "servicer", sort = "amt", dir = -1;
@@ -69,7 +69,7 @@ function update() {
 async function main() {
   if (!boot("lenders")) return;
   data = await loadLoans({ terminated: f.status !== "Active" });
-  mountSidebar(document.getElementById("sidebar"), {
+  mountFilters(document.getElementById("filterbar"), {
     filters: f, data, showScreens: false,
     onChange: async () => { if ((f.status !== "Active" || by === "year") && !data.terminated) Object.assign(data, await loadLoans({ terminated: true })); update(); },
     onHash: (hash) => { location.href = `index.html#${hash}`; },

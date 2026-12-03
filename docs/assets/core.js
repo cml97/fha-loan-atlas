@@ -155,7 +155,7 @@ export const PROGRAM_COLORS = {
 export const programColor = (p) => PROGRAM_COLORS[p] || "#b8b7bd";
 export const tagClass = (p) => ({ "221(d)(4)": "tag-sorbet", "223(f)": "tag-seafoam" })[p] || "tag-grey";
 
-export const ASSET_TYPES = { "MF Residential": "Residential", "MF Healthcare": "Healthcare", "MF Hospitals": "Hospitals" };
+export const ASSET_TYPES = { "MF Residential": "Multifamily", "MF Healthcare": "Healthcare", "MF Hospitals": "Hospitals" };
 
 /* ------------------------------------------------------------------ filters
    One filter state shared by the table, map and lenders pages. It lives in the

@@ -1,5 +1,5 @@
 import { boot, loadLoans, readFilters, writeFilters, applyFilters, esc, int, pct, money, monthYear, propertyUrl, programColor, PROGRAM_COLORS, STATE_NAMES } from "./core.js";
-import { mountSidebar, describeFilters, clearFilter } from "./filters.js";
+import { mountFilters, describeFilters, clearFilter } from "./filters.js";
 import { parse, wireAsk } from "./ask.js";
 import { watch } from "./store.js";
 
@@ -61,9 +61,9 @@ async function main() {
     `<span><i class="dot" style="background:#b8b7bd"></i>Other</span><span>Circle size is the unpaid balance. Navy rings are on your watchlist.</span>`;
   document.getElementById("q").value = f.q || "";
   data = await loadLoans();
-  side = mountSidebar(document.getElementById("sidebar"), {
+  side = mountFilters(document.getElementById("filterbar"), {
     filters: f, data, showStatus: false, showScreens: true,
-    onChange: () => { f.status = "Active"; update(); },
+    onChange: () => { f.status = "Active"; update(); setTimeout(() => map.invalidateSize(), 0); },
     onHash: (hash) => { location.href = `index.html#${hash}`; },
   });
   wireAsk({

@@ -150,7 +150,7 @@ export function parse(query, data) {
   if (progs.length) { patch.programs = progs; said.push(progs.join(", ")); PROGRAMS.forEach(([re]) => eat(new RegExp(re.source, "g"))); }
   if (/\b(healthcare|nursing|assisted living|skilled nursing|snf|alf|232)\b/.test(t)) { patch.biz = ["MF Healthcare"]; said.push("Healthcare"); }
   else if (/\b(hospitals?|242)\b/.test(t)) { patch.biz = ["MF Hospitals"]; said.push("Hospitals"); }
-  else if (/\b(apartments?|residential|multifamily|multi-family|housing)\b/.test(t) && !progs.includes("232 Healthcare")) { patch.biz = ["MF Residential"]; }
+  else if (/\b(apartments?|residential|multifamily|multi-family|housing)\b/.test(t) && !progs.includes("232 Healthcare")) { patch.biz = ["MF Residential"]; if (/\b(multifamily|multi-family|residential)\b/.test(t)) said.push("Multifamily"); }
   if (/\b(tax[- ]exempt|bonds?)\b/.test(t)) { patch.te = true; said.push("Tax-exempt bonds"); }
   if (/\b(lihtc|tax credits?|4%|9%)\b/.test(t)) { patch.tc = true; said.push("LIHTC"); }
 

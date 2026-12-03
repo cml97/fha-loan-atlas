@@ -80,6 +80,21 @@ button { cursor: pointer; }
 .token button { border: 0; background: none; color: var(--navy-20); padding: 0 2px; font-size: 13px; line-height: 1; }
 .more-toggle { padding: 4px 6px 0; }
 
+/* ---------- filter bar ---------- */
+.filterbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--side); position: relative; z-index: 1100; }
+.fwrap { position: relative; }
+.fbtn { height: 30px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; color: var(--ink); font-size: 12px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.fbtn:hover { border-color: var(--navy); }
+.fbtn.set { border-color: var(--navy); color: var(--navy); font-weight: 600; box-shadow: inset 0 -2px 0 var(--navy); }
+.fbtn.open { border-color: var(--navy); background: var(--navy); color: #fff; }
+.fbtn .caret { font-size: 10px; opacity: 0.7; margin-left: 2px; }
+.fpanel { position: absolute; top: 36px; left: 0; z-index: 1200; width: 300px; max-height: min(70vh, 560px); overflow-y: auto; background: #fff; border: 1px solid var(--line-2); border-radius: 4px; box-shadow: 0 10px 32px rgba(8, 25, 55, 0.18); padding: 12px 6px 0; display: flex; flex-direction: column; gap: 4px; }
+.fpanel .f-group + .f-group { margin-top: 12px; }
+.fpanel-foot { position: sticky; bottom: 0; background: #fff; display: flex; justify-content: flex-end; padding: 10px 6px; border-top: 1px solid var(--line-soft); margin-top: 8px; }
+.seg-inline { display: inline-grid; grid-template-columns: repeat(3, auto); }
+.seg-inline button { flex-direction: row; gap: 4px; padding: 0 10px; min-height: 28px; }
+.seg-inline button .num { font-size: 11px; }
+
 /* ---------- toolbar ---------- */
 .toolbar { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .search { flex: 1 1 420px; display: flex; align-items: center; gap: 8px; height: 36px; border: 1px solid var(--line-2); border-radius: 4px; padding: 0 10px; background: #fff; }
@@ -214,3 +229,4 @@ html.locked body { background: var(--navy); }
   .kv-strip div:nth-child(3) { padding-left: 0; border-left: 0; }
   dl.facts { grid-template-columns: 130px 1fr; }
 }
+.filterbar .fwrap:nth-last-child(-n+3) .fpanel { left: auto; right: 0; }

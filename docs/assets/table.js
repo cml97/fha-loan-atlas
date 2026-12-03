@@ -2,7 +2,7 @@ import {
   boot, loadLoans, readFilters, writeFilters, applyFilters, rowsForStatus, esc, int, pct, money, monthYear,
   propertyUrl, STATE_NAMES, ASSET_TYPES,
 } from "./core.js";
-import { mountSidebar, describeFilters, clearFilter } from "./filters.js";
+import { mountFilters, describeFilters, clearFilter } from "./filters.js";
 import { exportRows } from "./export.js";
 import { parse, wireAsk } from "./ask.js";
 import { screens, watch, refi, columns, refiSavings, refiScore, copyLink, mailLink, toast } from "./store.js";
@@ -14,7 +14,9 @@ let data = null, rows = [], shown = STEP, side = null, rate = refi.get();
 /* ---------- columns ---------- */
 const COLS = [
   { id: "star", label: "", fixed: true, cell: (r) => `<button type="button" class="star ${watch.has(r.fha) ? "on" : ""}" data-star="${r.fha}" aria-label="${watch.has(r.fha) ? "Remove from" : "Add to"} watchlist" title="Watchlist">${watch.has(r.fha) ? "★" : "☆"}</button>` },
-  { id: "name", label: "Property", fixed: true, sort: "name", cell: (r) => `<a class="pname" href="${propertyUrl(r)}">${esc(r.name || "(no name)")}</a> <span class="psub">${esc([r.city, r.st].filter(Boolean).join(", "))}</span>${r.prior_n ? ` <span class="faint small" title="Earlier FHA loans on this property">· ${r.prior_n} earlier</span>` : ""}` },
+  { id: "name", label: "Property", fixed: true, sort: "name", cell: (r) => `<a class="pname" href="${propertyUrl(r)}">${esc(r.name || "(no name)")}</a>${r.prior_n ? ` <span class="faint small" title="Earlier FHA loans on this property">· ${r.prior_n} earlier</span>` : ""}` },
+  { id: "city", label: "City", sort: "city", nowrap: 1, cell: (r) => esc(r.city || "—") },
+  { id: "st", label: "State", sort: "st", cell: (r) => esc(r.st || "—") },
   { id: "status", label: "Status", sort: "status", when: () => f.status === "All", cell: (r) => (r.status === "Active" ? "Active" : `<span class="muted">Paid off</span>`) },
   { id: "county", label: "County", sort: "county", cell: (r) => esc(r.county || "—") },
   { id: "units", label: "Units", r: 1, sort: "units", cell: (r) => int(r.units) },
@@ -40,8 +42,10 @@ const COLS = [
     r.mkt ? `<a class="ext" href="property.html?fha=${encodeURIComponent(r.fha)}&st=${encodeURIComponent(r.st)}#tools" title="LoanID, Owner 360${r.st === "DC" ? ", TOPA" : ""}">LoanID…</a>` : "",
   ].filter(Boolean).join(" · ") },
 ];
-const DEFAULT_COLS = ["units", "program", "rate", "upb", "maturity", "hap_exp", "savings", "term_date", "term_type", "servicer", "links"];
+const DEFAULT_COLS = ["city", "st", "units", "program", "rate", "upb", "maturity", "hap_exp", "savings", "term_date", "term_type", "servicer", "links"];
 let visible = new Set(columns.get(DEFAULT_COLS));
+// People who saved a column choice before City and State existed still get them.
+if (!localStorage.getItem("fha.cols.v2")) { visible.add("city"); visible.add("st"); try { localStorage.setItem("fha.cols.v2", "1"); } catch { /* fine */ } }
 
 function cols() {
   return COLS.filter((c) => {
@@ -274,7 +278,7 @@ document.getElementById("table").addEventListener("click", (e) => {
   if (!th) return;
   const k = th.dataset.sort;
   if (f.sort === k) f.dir = f.dir === "asc" ? "desc" : "asc";
-  else { f.sort = k; f.dir = ["name", "servicer", "program", "term_type", "status", "maturity", "hap_exp", "county", "biz", "mgmt", "dist", "reac"].includes(k) ? "asc" : "desc"; }
+  else { f.sort = k; f.dir = ["name", "city", "st", "servicer", "program", "term_type", "status", "maturity", "hap_exp", "county", "biz", "mgmt", "dist", "reac"].includes(k) ? "asc" : "desc"; }
   writeFilters(f); sortRows(); shown = STEP; paintTable();
 });
 document.getElementById("more").addEventListener("click", () => { shown += STEP; paintTable(); });
@@ -347,7 +351,7 @@ async function main() {
   document.getElementById("q").value = f.q || "";
   syncSearchClear();
   data = await loadLoans({ terminated: f.status !== "Active" });
-  side = mountSidebar(document.getElementById("sidebar"), {
+  side = mountFilters(document.getElementById("filterbar"), {
     filters: f, data, showScreens: true,
     onChange: async () => {
       if (f.status !== "Active" && !data.terminated) {

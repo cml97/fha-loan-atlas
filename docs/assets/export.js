@@ -24,7 +24,7 @@ const COLUMNS = [
   ["ZIP", (r) => r.zip, 8],
   ["County", (r) => r.county, 16],
   ["Units / Beds", (r) => r.units, 11, "#,##0"],
-  ["Asset Type", (r) => (r.biz || "").replace(/^MF /, ""), 13],
+  ["Asset Type", (r) => ({ "MF Residential": "Multifamily", "MF Healthcare": "Healthcare", "MF Hospitals": "Hospitals" })[r.biz] || r.biz || null, 13],
   ["Program", (r) => r.program, 16],
   ["Interest Rate", (r) => (r.rate == null ? null : r.rate / 100), 12, "0.00%"],
   ["Original Amount", (r) => r.orig, 15, "$#,##0"],
