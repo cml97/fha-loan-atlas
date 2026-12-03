@@ -10,6 +10,46 @@ function counts(rows, key) {
   return m;
 }
 
+/** Every active filter as a short label, for the removable row under the title. */
+export function describeFilters(f) {
+  const out = [];
+  const add = (key, label) => out.push({ key, label });
+  const range = (a, b, pre = "", post = "") => (a !== "" && b !== "" ? `${pre}${a}–${b}${post}` : a !== "" ? `${pre}${a}${post}+` : `up to ${pre}${b}${post}`);
+  if (f.q) add("q", `Search: "${f.q}"`);
+  if (f.watch?.length) add("watch", f.screen === "My watchlist" ? "My watchlist" : `Watchlist (${f.watch.length})`);
+  if (f.near) add("near", `Within ${f.near.split(",")[2]} mi of ${f.near.split(",").slice(3).join(",")}`);
+  if (f.states.length) add("states", `State: ${f.states.join(", ")}`);
+  if (f.counties.length) add("counties", `County: ${f.counties.map((c) => c.split("|")[1]).join(", ")}`);
+  if (f.biz.length) add("biz", f.biz.map((b) => ASSET_TYPES[b] || b).join(", "));
+  if (f.programs.length) add("programs", f.programs.join(", "));
+  if (f.te) add("te", "Tax-exempt bonds");
+  if (f.tc) add("tc", "LIHTC");
+  if (f.inDb?.length) add("inDb", `In ${f.inDb.map((k) => TOOLS[k]?.label || k).join(" or ")}`);
+  if (f.rateMin !== "" || f.rateMax !== "") add("rate", `Rate ${range(f.rateMin, f.rateMax, "", "%")}`);
+  if (f.upbMin !== "" || f.upbMax !== "") add("upb", `Balance ${range(f.upbMin === "" ? "" : `$${+f.upbMin / 1e6}M`, f.upbMax === "" ? "" : `$${+f.upbMax / 1e6}M`)}`);
+  if (f.unitsMin !== "" || f.unitsMax !== "") add("units", `Units ${range(f.unitsMin, f.unitsMax)}`);
+  if (f.matWithin) add("matWithin", `Matures within ${f.matWithin} mo`);
+  if (f.matFrom || f.matTo) add("mat", `Matures ${range(f.matFrom, f.matTo)}`);
+  if (f.s8) add("s8", "Has a HAP contract");
+  if (f.hapWithin) add("hapWithin", `HAP ends within ${f.hapWithin} mo`);
+  if (f.hapBy) add("hapBy", `HAP ends by ${f.hapBy}`);
+  if (f.termFrom || f.termTo) add("termed", `Paid off ${range(f.termFrom, f.termTo)}`);
+  if (f.termTypes.length) add("termTypes", f.termTypes.join(", "));
+  if (f.servicers.length) add("servicers", `Servicer: ${f.servicers.join(", ")}`);
+  if (f.reacMax) add("reacMax", `REAC ≤ ${f.reacMax}`);
+  return out;
+}
+
+const GROUPS = { rate: ["rateMin", "rateMax"], upb: ["upbMin", "upbMax"], units: ["unitsMin", "unitsMax"], mat: ["matFrom", "matTo"], termed: ["termFrom", "termTo"], states: ["states", "counties"], watch: ["watch", "screen"] };
+
+/** Clear one filter (by describeFilters key) or, with "all", everything but the status. */
+export function clearFilter(f, key) {
+  const keys = key === "all" ? Object.keys(DEFAULT_FILTERS).filter((k) => !["status", "sort", "dir"].includes(k)) : GROUPS[key] || [key];
+  for (const k of keys) f[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
+  if ((key === "near" || key === "all") && f.sort === "dist") { f.sort = f.status === "Terminated" ? "term_date" : "upb"; f.dir = "desc"; }
+  if (key !== "all") f.screen = f.watch.length ? f.screen : "";
+}
+
 /**
  * mountSidebar(el, { filters, data, onChange, onHash, showStatus, showScreens, statusCounts })
  * onChange(f) after a filter edit; onHash(hash) when a saved screen or the watchlist is opened.
@@ -174,7 +214,7 @@ export function mountSidebar(el, opts) {
   }
 
   function anyActive() {
-    return Object.keys(DEFAULT_FILTERS).some((k) => !["status", "q", "sort", "dir", "screen"].includes(k) && (Array.isArray(f[k]) ? f[k].length : f[k]));
+    return describeFilters(f).length > 0;
   }
 
   function render() {
@@ -223,7 +263,7 @@ export function mountSidebar(el, opts) {
     if (un) { const k = un.dataset.untoken; f[k] = f[k].filter((v) => v !== un.dataset.val); if (k === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0])); f.screen = ""; fire(); return; }
     const c = t.closest("[data-clear]");
     if (c) { clear(c.dataset.clear); f.screen = ""; fire(); return; }
-    if (t.closest("[data-reset]")) { for (const k of Object.keys(DEFAULT_FILTERS)) if (!["status", "sort", "dir"].includes(k)) clear(k); fire(); return; }
+    if (t.closest("[data-reset]")) { clearFilter(f, "all"); const q = document.getElementById("q"); if (q) q.value = ""; fire(); return; }
     if (t.closest("[data-more-programs]")) { showAllPrograms = !showAllPrograms; render(); }
   });
 

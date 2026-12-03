@@ -33,6 +33,7 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5a5c65" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="q" type="search" placeholder="Search a property, city, FHA # or lender, or ask: HAP and loan expiring soon in Ohio" aria-label="Search or ask" autocomplete="off">
           <span class="hint" id="ask-hint" hidden>Enter to ask</span>
+          <button type="button" class="clear" id="q-clear" aria-label="Clear search" title="Clear search (Esc)" hidden>×</button>
           <kbd title="Press / to search">/</kbd>
         </label>
         
@@ -45,6 +46,7 @@
       </div>
       <div class="actions"><button type="button" class="btn" id="btn-list">Open as a list</button></div>
     </div>
+    <div class="active-filters" id="active-filters" aria-label="Active filters" hidden></div>
     <div id="map"></div>
     <div class="legend" id="legend"></div>
   </main>

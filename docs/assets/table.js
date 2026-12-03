@@ -2,7 +2,7 @@ import {
   boot, loadLoans, readFilters, writeFilters, applyFilters, rowsForStatus, esc, int, pct, money, monthYear,
   propertyUrl, STATE_NAMES, ASSET_TYPES,
 } from "./core.js";
-import { mountSidebar } from "./filters.js";
+import { mountSidebar, describeFilters, clearFilter } from "./filters.js";
 import { exportRows } from "./export.js";
 import { parse, wireAsk } from "./ask.js";
 import { screens, watch, refi, columns, refiSavings, refiScore, copyLink, mailLink, toast } from "./store.js";
@@ -92,9 +92,18 @@ function derivedTitle() {
   if (f.near) return `${what} near ${f.near.split(",").slice(3).join(",")}`;
   return where ? `${what} in ${where}` : f.status === "Active" ? "All active loans" : what;
 }
-const currentName = () => f.screen || screens.find(location.hash.replace(/^#/, ""))?.name || derivedTitle();
+const currentName = () => f.screen || screens.find(location.hash.replace(/^#/, ""))?.name || (f.q && !describeFilters(f).some((x) => x.key !== "q") ? `Search: "${f.q}"` : derivedTitle());
+
+function paintActive() {
+  const el = document.getElementById("active-filters");
+  const list = describeFilters(f);
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? `${list.map((x) => `<span class="pill">${esc(x.label)}<button type="button" data-clear-filter="${x.key}" aria-label="Remove ${esc(x.label)}">×</button></span>`).join("")}
+    <button type="button" class="btn btn-small" data-clear-filter="all">Reset all</button>` : "";
+}
 
 function paintTitle() {
+  paintActive();
   const name = currentName();
   document.getElementById("title").textContent = name;
   document.title = `${name} · FHA Loan Atlas`;
@@ -270,9 +279,28 @@ document.getElementById("table").addEventListener("click", (e) => {
 });
 document.getElementById("more").addEventListener("click", () => { shown += STEP; paintTable(); });
 
+document.getElementById("active-filters").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-clear-filter]");
+  if (!b) return;
+  clearFilter(f, b.dataset.clearFilter);
+  if (b.dataset.clearFilter === "q" || b.dataset.clearFilter === "all") { document.getElementById("q").value = ""; syncSearchClear(); }
+  document.getElementById("ask-status").hidden = true;
+  writeFilters(f); side.render(); update();
+});
+
 /* ---------- search, refi rate, keyboard ---------- */
+const qInput = document.getElementById("q");
+const qClear = document.getElementById("q-clear");
+function syncSearchClear() { qClear.hidden = !qInput.value; }
+qClear.addEventListener("click", () => {
+  qInput.value = ""; syncSearchClear(); f.q = ""; writeFilters(f); if (data) update(); qInput.focus();
+});
+qInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && qInput.value) { e.stopPropagation(); qClear.click(); }
+});
 let qTimer = null;
 document.getElementById("q").addEventListener("input", (e) => {
+  syncSearchClear();
   clearTimeout(qTimer);
   qTimer = setTimeout(() => {
     if (data && e.target.value.trim() && parse(e.target.value, data).understood) return; // a question: wait for Enter
@@ -301,6 +329,7 @@ async function loadHash(hash) {
   Object.assign(f, next);
   if (f.status !== "Active" && !data.terminated) Object.assign(data, await loadLoans({ terminated: true }));
   document.getElementById("q").value = f.q || "";
+  syncSearchClear();
   document.getElementById("ask-status").hidden = true;
   writeFilters(f);
   side.render(); update();
@@ -316,6 +345,7 @@ addEventListener("hashchange", () => {
 async function main() {
   if (!boot(f.status === "Terminated" && f.sort === "term_date" && !f.screen ? "payoffs" : "loans")) return;
   document.getElementById("q").value = f.q || "";
+  syncSearchClear();
   data = await loadLoans({ terminated: f.status !== "Active" });
   side = mountSidebar(document.getElementById("sidebar"), {
     filters: f, data, showScreens: true,

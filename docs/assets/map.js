@@ -1,5 +1,5 @@
 import { boot, loadLoans, readFilters, writeFilters, applyFilters, esc, int, pct, money, monthYear, propertyUrl, programColor, PROGRAM_COLORS, STATE_NAMES } from "./core.js";
-import { mountSidebar } from "./filters.js";
+import { mountSidebar, describeFilters, clearFilter } from "./filters.js";
 import { parse, wireAsk } from "./ask.js";
 import { watch } from "./store.js";
 
@@ -17,7 +17,16 @@ function popup(r) {
     <div class="psub">${esc(r.servicer || "")}</div>`;
 }
 
+function paintActive() {
+  const el = document.getElementById("active-filters");
+  const list = describeFilters(f);
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? `${list.map((x) => `<span class="pill">${esc(x.label)}<button type="button" data-clear-filter="${x.key}" aria-label="Remove ${esc(x.label)}">×</button></span>`).join("")}
+    <button type="button" class="btn btn-small" data-clear-filter="all">Reset all</button>` : "";
+}
+
 function update() {
+  paintActive();
   const all = applyFilters(data.active, f);
   const rows = all.filter((r) => r.lat && r.lon);
   layer.clearLayers();
@@ -66,8 +75,23 @@ async function main() {
   update();
 }
 
+document.getElementById("active-filters").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-clear-filter]");
+  if (!b) return;
+  clearFilter(f, b.dataset.clearFilter);
+  if (b.dataset.clearFilter === "q" || b.dataset.clearFilter === "all") { document.getElementById("q").value = ""; document.getElementById("q-clear").hidden = true; }
+  f.status = "Active"; writeFilters(f); side.render(); update();
+  if (b.dataset.clearFilter === "all") map.setView([38.5, -96.5], 4);
+});
+document.getElementById("q-clear").addEventListener("click", () => {
+  const q = document.getElementById("q"); q.value = ""; document.getElementById("q-clear").hidden = true;
+  f.q = ""; writeFilters(f); if (data) update(); q.focus();
+});
+document.getElementById("q").addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target.value) document.getElementById("q-clear").click(); });
+
 let t = null;
 document.getElementById("q").addEventListener("input", (e) => {
+  document.getElementById("q-clear").hidden = !e.target.value;
   clearTimeout(t);
   t = setTimeout(() => {
     if (data && e.target.value.trim() && parse(e.target.value, data).understood) return;
