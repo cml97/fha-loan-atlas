@@ -151,6 +151,28 @@ export function mountFilters(el, { filters, data, onChange, showStatus = true, s
     }
   });
 
+  el.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (e.key !== "Enter" || !t.dataset.narrow) return;
+    e.preventDefault();
+    const q = t.value.trim().toLowerCase();
+    if (!q) return;
+    const rows = [...el.querySelectorAll(".pop-list .check")].filter((c) => c.style.display !== "none");
+    const exact = rows.find((c) => {
+      const v = c.querySelector("input").value.toLowerCase();
+      const label = c.querySelector("span").textContent.toLowerCase();
+      return v === q || label === q || label.endsWith("· " + q);
+    });
+    const pick = exact || rows[0];
+    if (!pick) return;
+    const box = pick.querySelector("input");
+    const key = box.dataset.key;
+    if (!f[key].includes(box.value)) f[key] = [...f[key], box.value];
+    if (key === "states") f.counties = f.counties.filter((c) => f.states.includes(c.split("|")[0]));
+    narrow = "";
+    writeFilters(f); onChange(f); render();
+  });
+
   el.addEventListener("input", (e) => {
     const t = e.target;
     if (t.dataset.narrow) { narrow = t.value; applyNarrow(narrow); }

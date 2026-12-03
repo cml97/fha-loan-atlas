@@ -72,6 +72,14 @@ function centroid(pts, label) {
 
 export function parse(query, data) {
   const raw = query.trim();
+  // Just a state: "VA", "va", "Virginia", "va, md"
+  const parts = raw.split(/\s*(?:,|\band\b|&|\/|\s)\s*/i).filter(Boolean);
+  const asStates = parts.map((p) => (STATE_NAMES[p.toUpperCase()] ? p.toUpperCase() : NAME_TO_ST[p.toLowerCase()]));
+  const whole = NAME_TO_ST[raw.toLowerCase()];
+  if (whole || (parts.length && asStates.every(Boolean))) {
+    const states = whole ? [whole] : [...new Set(asStates)];
+    return { patch: { status: "Active", states }, said: [states.map((s) => STATE_NAMES[s] || s).join(", ")], understood: true };
+  }
   const t = " " + raw.toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ") + " ";
   const patch = {};
   const said = [];
