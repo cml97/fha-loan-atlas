@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" class="locked">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lenders · FHA Loan Atlas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/config.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="brand"><a href="index.html">FHA LOAN ATLAS</a><span class="asof" id="asof"></span></div>
+  <nav class="nav">
+    <a href="index.html" data-nav="loans">LOANS</a>
+    <a href="map.html" data-nav="map">MAP</a>
+    <a href="lenders.html" data-nav="lenders">LENDERS</a>
+    <a href="index.html#status=Terminated&amp;sort=term_date" data-nav="payoffs">RECENT PAYOFFS</a>
+  </nav>
+  <div id="session"></div>
+</header>
+<main class="page">
+  <div class="head-row">
+    <div class="title">
+      <span class="eyebrow accent">Who services and holds FHA multifamily debt</span>
+      <h1 class="display" id="title">Lenders</h1>
+    </div>
+    <div class="seg" role="group" aria-label="Group by">
+      <button type="button" data-by="servicer" class="on">BY SERVICER</button>
+      <button type="button" data-by="holder">BY HOLDER</button>
+    </div>
+  </div>
+  <div id="filters"></div>
+  <div class="table-box">
+    <div class="table-scroll"><table class="data" id="table"><tbody><tr><td class="loading">Loading…</td></tr></tbody></table></div>
+    <div class="table-foot"><span id="showing"></span></div>
+  </div>
+</main>
+<script type="module" src="assets/lenders.js"></script>
+</body>
+</html>

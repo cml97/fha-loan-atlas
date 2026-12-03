@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" class="locked">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Property · FHA Loan Atlas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/config.js"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="brand"><a href="index.html">FHA LOAN ATLAS</a><span class="asof" id="asof"></span></div>
+  <nav class="nav">
+    <a href="index.html" data-nav="loans">LOANS</a>
+    <a href="map.html" data-nav="map">MAP</a>
+    <a href="lenders.html" data-nav="lenders">LENDERS</a>
+    <a href="index.html#status=Terminated&amp;sort=term_date" data-nav="payoffs">RECENT PAYOFFS</a>
+  </nav>
+  <div id="session"></div>
+</header>
+<main class="page" id="page"><div class="loading">Loading property…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script type="module" src="assets/property.js"></script>
+</body>
+</html>
