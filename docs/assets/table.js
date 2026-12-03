@@ -117,7 +117,7 @@ function paintTable() {
   const slice = rows.slice(0, shown);
   document.getElementById("table").innerHTML = `
     <thead><tr>${c.map((col) => `<th class="${col.sort ? "sortable" : ""} ${col.r ? "r" : ""} ${f.sort === col.sort ? "sorted" : ""}" ${col.sort ? `data-sort="${col.sort}"` : ""} ${f.sort === col.sort ? `aria-sort="${f.dir === "asc" ? "ascending" : "descending"}"` : ""}>${col.label}${f.sort === col.sort ? (f.dir === "asc" ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead>
-    <tbody>${slice.length ? slice.map((r) => `<tr>${c.map((col) => `<td class="${col.r ? "r num" : ""} ${col.nowrap ? "nowrap" : ""}">${col.cell(r)}</td>`).join("")}</tr>`).join("")
+    <tbody>${slice.length ? slice.map((r) => `<tr class="row-link" data-href="${propertyUrl(r)}">${c.map((col) => `<td class="${col.r ? "r num" : ""} ${col.nowrap ? "nowrap" : ""}">${col.cell(r)}</td>`).join("")}</tr>`).join("")
       : `<tr><td colspan="${c.length}" class="empty">No loans match. Try removing a filter on the left.</td></tr>`}</tbody>`;
   document.getElementById("showing").textContent = rows.length ? `Showing ${int(Math.min(shown, rows.length))} of ${int(rows.length)}` : "";
   const more = document.getElementById("more");
@@ -235,6 +235,21 @@ document.getElementById("banner").addEventListener("click", (e) => {
 });
 
 /* ---------- table events ---------- */
+// Click anywhere on a row to open the property. Links, buttons and text selection keep working;
+// Ctrl/Cmd-click or a middle click opens it in a new tab.
+function rowTarget(e) {
+  if (e.target.closest("a, button, input, label")) return null;
+  if (String(window.getSelection())) return null;
+  return e.target.closest("tr[data-href]");
+}
+document.getElementById("table").addEventListener("click", (e) => {
+  const tr = rowTarget(e);
+  if (tr) { e.metaKey || e.ctrlKey ? window.open(tr.dataset.href, "_blank") : (location.href = tr.dataset.href); }
+});
+document.getElementById("table").addEventListener("auxclick", (e) => {
+  const tr = e.button === 1 && rowTarget(e);
+  if (tr) window.open(tr.dataset.href, "_blank");
+});
 document.getElementById("table").addEventListener("click", (e) => {
   const star = e.target.closest("[data-star]");
   if (star) {

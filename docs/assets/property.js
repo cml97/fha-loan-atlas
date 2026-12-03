@@ -41,7 +41,7 @@ function history(r) {
   else chain = [r.succ && byFha.get(r.succ), r, ...(r.related || []).map((f) => byFha.get(f)).filter(Boolean)].filter(Boolean);
   chain.sort((a, b) => (b.endorsed || "").localeCompare(a.endorsed || ""));
   if (chain.length < 2) return `<p class="muted" style="margin:0">No earlier FHA loans found for this property in HUD's records.</p>`;
-  return `<table class="history num"><tbody>${chain.map((x) => `<tr class="${x.fha === r.fha ? "current" : ""}">
+  return `<table class="history num"><tbody>${chain.map((x) => `<tr class="${x.fha === r.fha ? "current" : "row-link"}" ${x.fha === r.fha ? "" : `data-href="${propertyUrl(x)}"`}>
     <td>${(x.endorsed || "").slice(0, 4) || "?"}–${x.status === "Active" ? "now" : (x.term_date || "").slice(0, 4) || "?"}</td>
     <td>${x.fha === r.fha ? esc(x.program) : `<a href="${propertyUrl(x)}">${esc(x.program)}</a>`}</td>
     <td>${pct(x.rate)}</td><td>${money(x.orig)}</td>
@@ -165,6 +165,8 @@ function render() {
 }
 
 pageEl.addEventListener("click", (e) => {
+  const tr = !e.target.closest("a, button, input") && e.target.closest("tr[data-href]");
+  if (tr) { location.href = tr.dataset.href; return; }
   if (e.target.closest("#btn-watch")) { watch.toggle(rec); render(); }
   if (e.target.closest("#btn-copy")) copyLink(location.href, "Link to this property");
 });

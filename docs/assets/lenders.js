@@ -48,7 +48,7 @@ function update() {
   };
   document.getElementById("table").innerHTML = `
     <thead><tr>${cols.map(([k, l, r]) => `<th class="sortable ${r ? "r" : ""} ${key === k ? "sorted" : ""}" data-sort="${k}">${l}${key === k ? (d > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead>
-    <tbody>${list.slice(0, 400).map((g) => `<tr>
+    <tbody>${list.slice(0, 400).map((g) => `<tr ${by === "servicer" ? `class="row-link" data-href="index.html#status=${f.status}&servicers=${encodeURIComponent(g.name)}${f.states.length ? "&states=" + f.states.join("|") : ""}"` : ""}>
       <td>${link(g)}</td>
       <td class="r num">${int(g.n)}</td><td class="r num">${money(g.amt)}</td>
       <td class="r num"><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end"><div style="width:70px;height:6px;background:#dfdee1"><div style="height:6px;background:#3b7f83;width:${(g.share / maxShare * 100).toFixed(1)}%"></div></div>${(g.share * 100).toFixed(1)}%</div></td>
@@ -89,6 +89,8 @@ document.querySelector("[aria-label='Group by']").addEventListener("click", asyn
   update();
 });
 document.getElementById("table").addEventListener("click", (e) => {
+  const tr = !e.target.closest("a, button") && !String(window.getSelection()) && e.target.closest("tr[data-href]");
+  if (tr) { e.metaKey || e.ctrlKey ? window.open(tr.dataset.href, "_blank") : (location.href = tr.dataset.href); return; }
   const th = e.target.closest("[data-sort]");
   if (!th) return;
   if (sort === th.dataset.sort) dir = -dir; else { sort = th.dataset.sort; dir = sort === "name" ? 1 : -1; }
