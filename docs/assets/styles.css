@@ -160,11 +160,15 @@ dl.facts dd { margin: 0; }
 
 /* sign-in gate */
 html.locked main, html.locked .masthead .nav, html.locked #session { visibility: hidden; }
-#gate { position: fixed; inset: 0; background: #fff; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 24px; }
+#gate { position: fixed; inset: 0; background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 24px; }
 .gate-card { max-width: 520px; display: flex; flex-direction: column; gap: 16px; }
-.gate-card .eyebrow { color: var(--seafoam); }
-.gate-card h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 40px; letter-spacing: -0.02em; line-height: 1.1; color: var(--navy); }
-.gate-card .btn { align-self: flex-start; height: 48px; }
+.gate-card .eyebrow { color: var(--seafoam-50); }
+.gate-card h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 40px; letter-spacing: -0.02em; line-height: 1.1; color: #fff; }
+.gate-card p { color: var(--navy-20); }
+.gate-card .muted { color: var(--navy-20); opacity: 0.8; }
+.gate-card .btn { align-self: flex-start; height: 48px; background: #fff; color: var(--navy); border-color: #fff; }
+.gate-card .btn:hover { background: var(--navy-20); color: var(--navy); }
+html.locked body { background: var(--navy); }
 
 .loading { padding: 64px 0; text-align: center; color: var(--mid); }
 
