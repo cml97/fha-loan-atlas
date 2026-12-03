@@ -149,7 +149,9 @@ export function mountFilters(el, { filters, data, onChange, showStatus = true, s
     if (t.dataset.narrow) { narrow = t.value; applyNarrow(narrow); }
   });
 
-  document.addEventListener("click", (e) => { if (open && !el.contains(e.target)) { open = null; render(); } });
+  // A click inside the bar re-renders it, which detaches e.target before this runs,
+  // so only treat clicks on elements still in the page as "outside".
+  document.addEventListener("click", (e) => { if (open && e.target.isConnected && !el.contains(e.target)) { open = null; render(); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) { open = null; render(); } });
 
   render();

@@ -71,7 +71,7 @@ main.page { max-width: 1440px; margin: 0 auto; padding: 36px 48px 64px; display:
 .stat .eyebrow { color: var(--mid); }
 
 /* filters */
-#filters { display: flex; flex-direction: column; gap: 14px; }
+#filters { display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1100; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .filter-row > .eyebrow { margin-right: 6px; }
 .chip-wrap { position: relative; }
@@ -79,7 +79,7 @@ main.page { max-width: 1440px; margin: 0 auto; padding: 36px 48px 64px; display:
 .chip:hover { border-color: var(--navy); }
 .chip.on { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
 .chip .x { margin-left: 4px; opacity: 0.8; }
-.pop { position: absolute; top: 44px; left: 0; z-index: 50; width: 300px; background: #fff; border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 40px rgba(8, 25, 55, 0.18); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.pop { position: absolute; top: 44px; left: 0; z-index: 1200; width: 300px; background: #fff; border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 40px rgba(8, 25, 55, 0.18); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .pop-search { height: 36px; border: 1px solid var(--line-2); border-radius: 6px; padding: 0 10px; font: inherit; font-size: 13px; }
 .pop-list { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; }
 .check { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; padding: 6px 4px; font-size: 13px; border-radius: 6px; cursor: pointer; }

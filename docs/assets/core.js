@@ -164,7 +164,29 @@ export const DEFAULT_FILTERS = {
   status: "Active", q: "", states: [], counties: [], biz: [], programs: [], servicers: [],
   rateMin: "", rateMax: "", matFrom: "", matTo: "", termFrom: "", termTo: "", termTypes: [],
   s8: false, hapBy: "", te: false, tc: false, sort: "upb", dir: "desc",
+  matWithin: "", hapWithin: "", unitsMin: "", unitsMax: "", upbMin: "", upbMax: "", reacMax: "", near: "",
 };
+
+/** Months from today to an ISO date (negative if past). */
+export function monthsUntil(iso) {
+  if (!iso) return null;
+  const t = new Date();
+  return (+iso.slice(0, 4) - t.getFullYear()) * 12 + (+iso.slice(5, 7) - (t.getMonth() + 1));
+}
+
+/** Great-circle miles. */
+export function miles(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 3958.8 * 2 * Math.asin(Math.sqrt(a));
+}
+
+/** near = "lat,lon,miles,label" */
+export function parseNear(s) {
+  if (!s) return null;
+  const [lat, lon, mi, ...rest] = s.split(",");
+  return { lat: +lat, lon: +lon, miles: +mi || 25, label: rest.join(",") };
+}
 
 export function readFilters() {
   const f = { ...DEFAULT_FILTERS };
@@ -213,6 +235,11 @@ export function applyFilters(rows, f) {
   const mFrom = f.matFrom ? +f.matFrom : null, mTo = f.matTo ? +f.matTo : null;
   const tFrom = f.termFrom ? +f.termFrom : null, tTo = f.termTo ? +f.termTo : null;
   const hapBy = f.hapBy ? +f.hapBy : null;
+  const matWithin = f.matWithin === "" ? null : +f.matWithin, hapWithin = f.hapWithin === "" ? null : +f.hapWithin;
+  const uMin = f.unitsMin === "" ? null : +f.unitsMin, uMax = f.unitsMax === "" ? null : +f.unitsMax;
+  const bMin = f.upbMin === "" ? null : +f.upbMin, bMax = f.upbMax === "" ? null : +f.upbMax;
+  const reacMax = f.reacMax === "" ? null : +f.reacMax;
+  const near = parseNear(f.near);
 
   return rows.filter((r) => {
     if (states && !states.has(r.st)) return false;
@@ -233,6 +260,21 @@ export function applyFilters(rows, f) {
       if (f.s8 && !r.pbs8) return false;
       if (hapBy && !(r.hap_exp && yr(r.hap_exp) <= hapBy)) return false;
       if (termTypes || tFrom !== null || tTo !== null) return false;
+    }
+    if (uMin !== null && !(r.units >= uMin)) return false;
+    if (uMax !== null && !(r.units <= uMax)) return false;
+    if (bMin !== null || bMax !== null) {
+      const amt = r.status === "Terminated" ? r.orig : r.upb;
+      if (bMin !== null && !(amt >= bMin)) return false;
+      if (bMax !== null && !(amt <= bMax)) return false;
+    }
+    if (matWithin !== null) { const m = monthsUntil(r.maturity); if (m === null || m < 0 || m > matWithin || r.status === "Terminated") return false; }
+    if (hapWithin !== null) { const m = monthsUntil(r.hap_exp); if (!r.pbs8 || m === null || m < 0 || m > hapWithin) return false; }
+    if (reacMax !== null && !(parseInt(r.reac, 10) <= reacMax)) return false;
+    if (near) {
+      if (!r.lat) return false;
+      r.dist = miles(near.lat, near.lon, r.lat, r.lon);
+      if (r.dist > near.miles) return false;
     }
     if (f.te && !r.te) return false;
     if (f.tc && !r.tc) return false;
