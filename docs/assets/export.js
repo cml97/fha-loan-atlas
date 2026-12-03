@@ -44,6 +44,8 @@ const COLUMNS = [
   ["Termination Type", (r) => r.term_type, 18],
   ["Refi Savings / Yr", (r) => (r.savings == null ? null : Math.round(r.savings)), 15, "$#,##0"],
   ["Refi Score", (r) => r.score ?? null, 10],
+  ["515 Atlas ID", (r) => r.rd515 || null, 12],
+  ["LoanID Market", (r) => ({ dc: "Washington DC", montgomery: "Montgomery County", princegeorges: "Prince George's County", baltimore: "Baltimore City", hampton: "Hampton Roads" })[r.mkt] || null, 18],
   ["PBS8 Link", (r) => (r.pbs8 ? { text: "Open in PBS8", hyperlink: r.pbs8 } : null), 14],
 ];
 
@@ -55,7 +57,7 @@ export async function exportRows(rows, filename, status, rate) {
     const ExcelJS = await loadExcelJS();
     const cols = COLUMNS.filter(([h]) =>
       !(status === "Active" && ["Status", "Terminated", "Termination Type"].includes(h)) &&
-      !(status === "Terminated" && ["Status", "Unpaid Balance", "Monthly P&I", "County", "HAP Expiration", "HAP Units", "REAC", "Management Agent", "PBS8 Link", "Refi Savings / Yr", "Refi Score"].includes(h)));
+      !(status === "Terminated" && ["Status", "Unpaid Balance", "Monthly P&I", "County", "HAP Expiration", "HAP Units", "REAC", "Management Agent", "PBS8 Link", "Refi Savings / Yr", "Refi Score", "515 Atlas ID", "LoanID Market"].includes(h)));
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("FHA Loans", { views: [{ state: "frozen", ySplit: 1, xSplit: 3 }] });
     ws.columns = cols.map(([header, , width, numFmt]) => ({ header, width, style: numFmt ? { numFmt } : {} }));

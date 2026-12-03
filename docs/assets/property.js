@@ -23,6 +23,7 @@ function loanidMarket(r) {
 function toolLinks(r) {
   const out = [];
   if (r.pbs8) out.push(["PBS8", "Section 8 rents, renewals and owner", r.pbs8]);
+  if (r.rd515) out.push(["515 Atlas", "Also has a USDA Section 515 loan", `https://cml97.github.io/usda-515-atlas/detail.html?id=${encodeURIComponent(r.rd515)}`]);
   const m = loanidMarket(r);
   if (m && r.addr) out.push(["LoanID", "Loan, deed owner and priority score", `https://mrare-cmd.github.io/greysteel-hampton-roads/?m=${m}&a=${encodeURIComponent(r.addr)}`]);
   if (m && m !== "baltimore") out.push(["Owner 360", "Search the owner's portfolio", "https://mrare-cmd.github.io/greysteel-owner360/"]);
@@ -135,7 +136,7 @@ function render() {
             ${r.hap2 ? fact("Second contract", `${esc(r.hap2)}${r.hap2_program ? " · " + esc(r.hap2_program) : ""}${r.hap2_units ? ` · ${int(r.hap2_units)} units` : ""}${r.hap2_exp ? ` · ends ${longDate(r.hap2_exp)}` : ""}`) : ""}
           </dl>
         </section>` : ""}
-        <section class="panel">
+        <section class="panel" id="tools">
           <h2>Open in</h2>
           <div class="links">${toolLinks(r).map(([n, d, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"><b>${n} ↗</b><span>${d}</span></a>`).join("")}</div>
         </section>

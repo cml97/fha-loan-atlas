@@ -166,7 +166,16 @@ export const DEFAULT_FILTERS = {
   rateMin: "", rateMax: "", matFrom: "", matTo: "", termFrom: "", termTo: "", termTypes: [],
   s8: false, hapBy: "", te: false, tc: false, sort: "upb", dir: "desc",
   matWithin: "", hapWithin: "", unitsMin: "", unitsMax: "", upbMin: "", upbMax: "", reacMax: "", near: "",
-  watch: [], screen: "",
+  watch: [], screen: "", inDb: [],
+};
+
+/** Greysteel tools a loan also appears in (or, for the market-based ones, is covered by). */
+export const TOOLS = {
+  pbs8: { label: "PBS8 (Section 8)", has: (r) => !!r.pbs8 },
+  rd515: { label: "515 Atlas", has: (r) => !!r.rd515 },
+  loanid: { label: "LoanID", has: (r) => !!r.mkt },
+  owner360: { label: "Owner 360", has: (r) => !!r.mkt && r.mkt !== "baltimore" },
+  topa: { label: "TOPA Tracker (DC)", has: (r) => r.st === "DC" },
 };
 
 /** Months from today to an ISO date (negative if past). */
@@ -244,9 +253,11 @@ export function applyFilters(rows, f) {
   const reacMax = f.reacMax === "" ? null : +f.reacMax;
   const near = parseNear(f.near);
   const watchSet = f.watch && f.watch.length ? new Set(f.watch) : null;
+  const tools = (f.inDb || []).map((k) => TOOLS[k]).filter(Boolean);
 
   return rows.filter((r) => {
     if (watchSet && !watchSet.has(r.fha)) return false;
+    if (tools.length && !tools.some((t) => t.has(r))) return false;
     if (states && !states.has(r.st)) return false;
     if (counties && !counties.has(`${r.st}|${r.county}`)) return false;
     if (biz && !biz.has(r.biz)) return false;

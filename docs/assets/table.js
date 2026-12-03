@@ -34,7 +34,11 @@ const COLS = [
   { id: "servicer", label: "Servicer", sort: "servicer", nowrap: 1, cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
   { id: "reac", label: "REAC", sort: "reac", act: 1, cell: (r) => esc(r.reac || "—") },
   { id: "mgmt", label: "Management", sort: "mgmt", act: 1, cell: (r) => `<span class="muted">${esc(r.mgmt || "—")}</span>` },
-  { id: "links", label: "Open in", act: 1, cell: (r) => (r.pbs8 ? `<a class="ext" href="${esc(r.pbs8)}" target="_blank" rel="noopener">PBS8 ↗</a>` : "") },
+  { id: "links", label: "Also in", act: 1, nowrap: 1, cell: (r) => [
+    r.pbs8 ? `<a class="ext" href="${esc(r.pbs8)}" target="_blank" rel="noopener">PBS8 ↗</a>` : "",
+    r.rd515 ? `<a class="ext" href="https://cml97.github.io/usda-515-atlas/detail.html?id=${encodeURIComponent(r.rd515)}" target="_blank" rel="noopener">515 Atlas ↗</a>` : "",
+    r.mkt ? `<a class="ext" href="property.html?fha=${encodeURIComponent(r.fha)}&st=${encodeURIComponent(r.st)}#tools" title="LoanID, Owner 360${r.st === "DC" ? ", TOPA" : ""}">LoanID…</a>` : "",
+  ].filter(Boolean).join(" · ") },
 ];
 const DEFAULT_COLS = ["units", "program", "rate", "upb", "maturity", "hap_exp", "savings", "term_date", "term_type", "servicer", "links"];
 let visible = new Set(columns.get(DEFAULT_COLS));

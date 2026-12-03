@@ -1,5 +1,5 @@
 /* The left sidebar: saved screens, watchlist and filters. Shared by loans, map and lenders. */
-import { esc, int, ASSET_TYPES, STATE_NAMES, DEFAULT_FILTERS, writeFilters, applyFilters, rowsForStatus } from "./core.js";
+import { esc, int, ASSET_TYPES, STATE_NAMES, DEFAULT_FILTERS, TOOLS, writeFilters, applyFilters, rowsForStatus } from "./core.js";
 import { screens, watch } from "./store.js";
 
 const MAIN_PROGRAMS = ["223(f)", "221(d)(4)", "223(a)(7)", "232 Healthcare", "542(c) Risk Share"];
@@ -143,6 +143,14 @@ export function mountSidebar(el, opts) {
         ${shown.map(([p, n]) => check("programs", p, p, n, f.programs.includes(p))).join("")}
         ${progList.length > shown.length || showAllPrograms ? `<button type="button" class="text-btn" style="align-self:flex-start" data-more-programs>${showAllPrograms ? "Fewer programs" : `All ${progList.length} programs`}</button>` : ""}
       </div>
+      <div class="f-group"><span class="f-label">Financing</span>
+        ${flag("te", "Tax-exempt bonds", rows.filter((r) => r.te).length)}
+        ${flag("tc", "LIHTC", rows.filter((r) => r.tc).length)}
+      </div>
+      ${act ? `<div class="f-group"><span class="f-label" title="Show loans found in any of the checked tools">In our other tools</span>
+        ${Object.entries(TOOLS).map(([k, t]) => check("inDb", k, t.label, data.active.filter(t.has).length, f.inDb.includes(k))).join("")}
+        <span class="small faint">PBS8 and 515 Atlas are matched loan by loan. LoanID, Owner 360 and TOPA mean the property is in a market they cover.</span>
+      </div>` : ""}
       <div class="f-group"><span class="f-label">Interest rate</span>
         <div class="f-row">${num("rateMin", "min")}<span>to</span>${num("rateMax", "max")}<span>%</span></div></div>
       <div class="f-group"><span class="f-label">${f.status === "Active" ? "Unpaid balance" : "Loan amount"}, $M</span>
@@ -159,11 +167,9 @@ export function mountSidebar(el, opts) {
         <div class="f-row">${num("termFrom", "year")}<span>to</span>${num("termTo", "year")}</div>
         ${termTypes.map(([t, n]) => check("termTypes", t, t, n, f.termTypes.includes(t))).join("")}</div>` : ""}
       ${tokenField("servicers", "Servicer", optionsFor("servicers"), "Type a servicer")}
-      <div class="f-group"><span class="f-label">Other</span>
-        ${flag("te", "Tax-exempt bonds")}
-        ${flag("tc", "LIHTC")}
-        ${act ? `<div class="f-row"><span>REAC at most</span>${num("reacMax", "score")}</div>` : ""}
-      </div>
+      ${act ? `<div class="f-group"><span class="f-label">Physical condition</span>
+        <div class="f-row"><span>REAC at most</span>${num("reacMax", "score")}</div>
+      </div>` : ""}
     </section>`;
   }
 
