@@ -86,6 +86,12 @@ export function mountFilters(el, { filters, data, onChange, showStatus = true, s
            <div class="pop-foot"><button type="button" class="link-btn" data-clear="termed">Clear</button><button type="button" class="btn btn-small btn-dark" data-close>Done</button></div>`) : ""}
         ${term ? chip("termTypes", f.termTypes.length ? `Type: ${f.termTypes.length > 1 ? f.termTypes.length : f.termTypes[0]}` : "Termination type", f.termTypes.length,
           checklist("termTypes", sorted(count(data.terminated || [], "term_type")))) : ""}
+        ${f.matWithin ? `<button type="button" class="chip on" data-clear="matWithin">Matures ≤ ${esc(f.matWithin)} mo <span class="x">×</span></button>` : ""}
+        ${f.hapWithin ? `<button type="button" class="chip on" data-clear="hapWithin">HAP expires ≤ ${esc(f.hapWithin)} mo <span class="x">×</span></button>` : ""}
+        ${f.unitsMin || f.unitsMax ? `<button type="button" class="chip on" data-clear="units">Units ${esc(f.unitsMin || "…")}–${esc(f.unitsMax || "…")} <span class="x">×</span></button>` : ""}
+        ${f.upbMin || f.upbMax ? `<button type="button" class="chip on" data-clear="upb">Balance ${f.upbMin ? "$" + (+f.upbMin / 1e6).toFixed(1) + "M" : "…"}–${f.upbMax ? "$" + (+f.upbMax / 1e6).toFixed(1) + "M" : "…"} <span class="x">×</span></button>` : ""}
+        ${f.reacMax ? `<button type="button" class="chip on" data-clear="reacMax">REAC ≤ ${esc(f.reacMax)} <span class="x">×</span></button>` : ""}
+        ${f.near ? `<button type="button" class="chip on" data-clear="near">Within ${esc(f.near.split(",")[2])} mi of ${esc(f.near.split(",").slice(3).join(","))} <span class="x">×</span></button>` : ""}
         ${anyActive() ? `<button type="button" class="link-btn" data-reset>Clear all</button>` : ""}
       </div>`;
     const n = el.querySelector(".pop-search");
@@ -107,7 +113,8 @@ export function mountFilters(el, { filters, data, onChange, showStatus = true, s
   }
 
   function clear(key) {
-    const groups = { rate: ["rateMin", "rateMax"], maturity: ["matFrom", "matTo"], termed: ["termFrom", "termTo"] };
+    const groups = { rate: ["rateMin", "rateMax"], maturity: ["matFrom", "matTo"], termed: ["termFrom", "termTo"], units: ["unitsMin", "unitsMax"], upb: ["upbMin", "upbMax"] };
+    if (key === "near" && f.sort === "dist") { f.sort = "upb"; f.dir = "desc"; }
     for (const k of groups[key] || [key]) f[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
     if (key === "states") f.counties = [];
   }

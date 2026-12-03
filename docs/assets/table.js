@@ -4,6 +4,7 @@ import {
 } from "./core.js";
 import { mountFilters } from "./filters.js";
 import { exportRows } from "./export.js";
+import { parse, wireAsk } from "./ask.js";
 
 const PAGE = 50;
 const f = readFilters();
@@ -19,6 +20,7 @@ const ACTIVE_COLS = [
   { k: "upb", label: "UPB", r: 1, cell: (r) => `<b style="color:var(--navy)">${money(r.upb)}</b>` },
   { k: "maturity", label: "MATURITY", cell: (r) => monthYear(r.maturity) },
   { k: "hap_exp", label: "SECTION 8", cell: s8Cell },
+  { k: "dist", label: "MILES", r: 1, cell: (r) => (r.dist == null ? "—" : r.dist.toFixed(1)), when: () => !!f.near },
   { k: "servicer", label: "SERVICER", cell: (r) => `<span class="muted">${esc(r.servicer || "—")}</span>` },
 ];
 const TERM_COLS = [
@@ -53,7 +55,7 @@ function s8Cell(r) {
   return `<a class="s8" href="${esc(r.pbs8)}" target="_blank" rel="noopener" title="Open this property in PBS8">${r.hap_exp ? "Exp " + monthYear(r.hap_exp) : "PBS8"} ${ARROW}</a>`;
 }
 
-const cols = () => (f.status === "Terminated" ? TERM_COLS : f.status === "All" ? ALL_COLS : ACTIVE_COLS);
+const cols = () => (f.status === "Terminated" ? TERM_COLS : f.status === "All" ? ALL_COLS : ACTIVE_COLS).filter((c) => !c.when || c.when());
 
 function sortRows() {
   const k = f.sort, dir = f.dir === "asc" ? 1 : -1;
@@ -181,6 +183,13 @@ async function main() {
       update();
     },
   });
+  wireAsk({
+    input: document.getElementById("q"), status: document.getElementById("ask-status"), getData: () => data, filters: f,
+    onApply: async () => {
+      if (f.status !== "Active" && !data.terminated) Object.assign(data, await loadLoans({ terminated: true }));
+      writeFilters(f); filterBar.render(); update();
+    },
+  });
   // Pull terminated loans in the background so the switch is instant.
   if (!data.terminated) loadLoans({ terminated: true }).then((d) => { Object.assign(data, d); filterBar.setCounts(statusCounts()); }).catch(() => {});
   writeFilters(f);
@@ -205,7 +214,10 @@ document.getElementById("pager").addEventListener("click", (e) => {
 let qTimer = null;
 document.getElementById("q").addEventListener("input", (e) => {
   clearTimeout(qTimer);
-  qTimer = setTimeout(() => { f.q = e.target.value; writeFilters(f); if (data) update(); }, 180);
+  qTimer = setTimeout(() => {
+    if (data && parse(e.target.value, data).understood) return; // a question: wait for Enter
+    f.q = e.target.value; writeFilters(f); if (data) update();
+  }, 180);
 });
 document.getElementById("top-servicers").addEventListener("click", (e) => {
   const a = e.target.closest("[data-servicer]");

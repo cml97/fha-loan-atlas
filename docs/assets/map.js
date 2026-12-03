@@ -1,5 +1,6 @@
 import { boot, loadLoans, readFilters, writeFilters, applyFilters, esc, int, pct, money, monthYear, propertyUrl, programColor, PROGRAM_COLORS, STATE_NAMES } from "./core.js";
 import { mountFilters } from "./filters.js";
+import { parse, wireAsk } from "./ask.js";
 
 const L = window.L;
 const f = readFilters();
@@ -49,7 +50,11 @@ async function main() {
     `<span><i class="dot" style="background:#b8b7bd"></i>Other</span><span class="muted">Circle size = unpaid balance</span>`;
   document.getElementById("q").value = f.q;
   data = await loadLoans();
-  mountFilters(document.getElementById("filters"), { filters: f, data, onChange: update, showStatus: false });
+  const bar = mountFilters(document.getElementById("filters"), { filters: f, data, onChange: update, showStatus: false });
+  wireAsk({
+    input: document.getElementById("q"), status: document.getElementById("ask-status"), getData: () => data, filters: f,
+    onApply: () => { f.status = "Active"; writeFilters(f); bar.render(); first = false; update(); },
+  });
   writeFilters(f);
   update();
 }
@@ -57,7 +62,10 @@ async function main() {
 let t = null;
 document.getElementById("q").addEventListener("input", (e) => {
   clearTimeout(t);
-  t = setTimeout(() => { f.q = e.target.value; writeFilters(f); if (data) update(); }, 200);
+  t = setTimeout(() => {
+    if (data && parse(e.target.value, data).understood) return;
+    f.q = e.target.value; writeFilters(f); if (data) update();
+  }, 200);
 });
 
 main().catch((e) => { if (!String(e.message).includes("Sign-in")) document.getElementById("map").innerHTML = `<p class="empty">Could not load the map: ${esc(e.message)}</p>`; });
